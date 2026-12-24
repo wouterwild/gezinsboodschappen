@@ -646,6 +646,17 @@
   // Staat er een min voor het bedrag, of woorden die op korting wijzen? Dan gaat het van het totaal af.
   var KORTINGWOORDEN = /(korting|voordeel|aanbieding|actie|halve prijs|gratis|airmiles|zegel|statiegeld terug|retour|bonus)/i;
 
+  // een getal in de productnaam is geen aantal: "Tissuedoos 3 laags" is één doos
+  var EENHEIDWOORDEN = /^(laags|laag|stuks|stuk|gram|gr|kg|ml|cl|liter|lt|cm|mm|m|persoons|personen|delig|pack|pak|rollen|vellen|st)$/i;
+
+  function aantalUitNaam(naam) {
+    var m = String(naam || "").match(/\b(\d{1,2})(?:\s*x)?\s+(\S+)/);
+    if (!m) return null;
+    if (EENHEIDWOORDEN.test(m[2])) return null;   // 3 laags, 500 gram
+    var a = parseInt(m[1], 10);
+    return a >= 2 && a <= 24 ? a : null;
+  }
+
   function isKorting(naam, prijs) {
     if (Number(prijs) < 0) return true;
     return KORTINGWOORDEN.test(String(naam || ""));
@@ -878,6 +889,7 @@
         bon.winkel = d.winkel || "Supermarkt";
         bon.totaalBon = Number(d.totaal_bon) || null;
         bon.ruweBedragen = Array.isArray(d.regelbedragen) ? d.regelbedragen : null;
+        bon.twijfels = Array.isArray(d.twijfels) ? d.twijfels : null;
         bon.datum = d.datum && /^\d{4}-\d{2}-\d{2}$/.test(d.datum) ? d.datum : vandaagISO();
         bon.regels = (d.regels || []).map(function (x) {
           var prijs = Number(x.prijs) || 0;
@@ -926,6 +938,13 @@
     staat.concept.regels.forEach(function (r, i) {
       var tr = document.createElement("tr");
 
+      var ruw = staat.concept.ruweBedragen ? staat.concept.ruweBedragen[i] : null;
+      var rekent = Math.round((Number(r.prijs) || 0) * (Number(r.aantal) || 1) * 100) / 100;
+      var wijktAf = ruw != null && Math.abs(rekent - ruw) > 0.02;
+      var twijfelt = staat.concept.twijfels ? staat.concept.twijfels[i] === true : false;
+      if (wijktAf) tr.style.background = "#fdf1ee";
+      else if (twijfelt) tr.style.background = "#fdf8e8";
+
       var tdOk = document.createElement("td");
       var vink = document.createElement("button");
       vink.textContent = r.ok ? "✓" : "✗";
@@ -947,6 +966,18 @@
       tdAantal.appendChild(inAantal);
 
       var tdPrijs = document.createElement("td");
+      if (wijktAf) {
+        var hint = document.createElement("div");
+        hint.className = "note-meta";
+        hint.style.color = "#96493a";
+        hint.textContent = "bon: " + euro(ruw);
+        tdPrijs.appendChild(hint);
+      } else if (twijfelt) {
+        var hint2 = document.createElement("div");
+        hint2.className = "note-meta";
+        hint2.textContent = "niet zeker";
+        tdPrijs.appendChild(hint2);
+      }
       var inPrijs = document.createElement("input");
       inPrijs.type = "number"; inPrijs.step = "0.01"; inPrijs.value = (r.prijs || 0).toFixed(2);
       if (r.korting || Number(r.prijs) < 0) inPrijs.style.color = "#96493a";
@@ -998,6 +1029,18 @@
   }
 
   $("allesGoed").addEventListener("click", function () {
+    // eerst het vangnet: is het bedrag per regel gelijk aan wat er op de bon stond?
+    if (staat.concept.ruweBedragen) {
+      staat.concept.regels.forEach(function (r, i) {
+        var ruw = staat.concept.ruweBedragen[i];
+        if (ruw == null || Number(r.prijs) < 0) return;
+        var rekent = Math.round((Number(r.prijs) || 0) * (Number(r.aantal) || 1) * 100) / 100;
+        if (Math.abs(rekent - ruw) > 0.02 && r.aantal > 0) {
+          r.prijs = Math.round((ruw / r.aantal) * 100) / 100;
+        }
+      });
+      tekenControle();
+    }
     staat.concept.regels.forEach(function (r) { r.ok = true; });
     tekenControle();
     $("mStatus").textContent = "Alle regels staan aangevinkt. Kijk ze nog even na en druk op opslaan.";
@@ -1025,7 +1068,16 @@
         return { naam: r2.naam.trim(), prijs: r2.prijs || 0, aantal: r2.aantal || 1 };
       });
 
-    // vangnet: is het regelbedrag uit de foto hetzelfde als wat wij berekenen? zo niet, neem dat bedrag als waarheid.
+    // vangnet 1: las de AI een getal uit de productnaam als aantal? zet dat recht.
+    regels = regels.map(function (r) {
+      var uitNaam = aantalUitNaam(r.naam);
+      if (uitNaam && r.aantal === uitNaam && r.prijs * r.aantal >= 4) {
+        return { naam: r.naam, prijs: Math.round(r.prijs * r.aantal * 100) / 100, aantal: 1 };
+      }
+      return r;
+    });
+
+    // vangnet 2: is het regelbedrag uit de foto hetzelfde als wat wij berekenen? zo niet, neem dat bedrag als waarheid.
     if (staat.concept && staat.concept.ruweBedragen) {
       regels = regels.map(function (r, i) {
         var ruw = staat.concept.ruweBedragen[i];
