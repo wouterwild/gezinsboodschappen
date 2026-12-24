@@ -493,9 +493,9 @@
       var bon = { winkel: "Supermarkt", datum: vandaagISO(), wie: staat.wie, regels: [], fotoData: dataUrl };
 
       try {
-        var r = await haal("/api/lees-bon", {
+        var r = await fetch("/api?wat=lees-bon", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "x-gezinscode": encodeURIComponent(code) },
           body: JSON.stringify({ base64: (dataUrl || "").split(",")[1], mime: "image/jpeg" })
         });
         var d = await r.json();
