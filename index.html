@@ -131,6 +131,11 @@
     background: #f1e7d8; border-radius: 999px; padding: .12rem .55rem;
     font-size: .7rem; font-weight: 500; color: #6b6055; white-space: nowrap;
   }
+  #plakvak {
+    border: 2px dashed var(--lijn); border-radius: 14px; padding: 1.3rem 1rem; text-align: center;
+    color: var(--grijs); font-size: .88rem; background: #fdfaf5; transition: border-color .15s, background .15s;
+  }
+  #plakvak.over { border-color: var(--bruin); background: #f7efe3; color: var(--bruin-donker); }
   #bonImage { max-width: 100%; border-radius: 14px; border: 1px solid var(--lijn); margin-top: .7rem; }
 
   /* ===== inloggen ===== */
@@ -371,9 +376,19 @@
 
     <div id="paneel-bon">
       <section>
-        <h2>Foto van de bon</h2>
-        <p class="muted">Maak een foto van de kassabon. De AI leest hem en zet alles in een tabel — daarna kijk jij of het klopt.</p>
-        <label class="veld">Foto van de bon<input type="file" id="bonFile" accept="image/*" capture="environment"></label>
+        <h2>Bon toevoegen</h2>
+        <p class="muted">Maak een foto, kies er een uit je album, of kopieer de bon uit een winkel-app en plak hem hier. De AI leest hem en zet alles in een tabel — daarna kijk jij of het klopt.</p>
+
+        <label class="veld" style="max-width:12rem">Datum van de aankoop<input type="date" id="nieuwDatum"></label>
+
+        <div class="rij" style="margin:.8rem 0">
+          <button class="primary" id="knopCamera">Foto maken</button>
+          <button id="knopAlbum">Uit mijn album</button>
+          <button id="knopPlakken">Plakken uit klembord</button>
+        </div>
+        <input type="file" id="bonFileCamera" accept="image/*" capture="environment" class="verborgen">
+        <input type="file" id="bonFile" accept="image/*" class="verborgen">
+        <div id="plakvak" tabindex="0">Sleep hier een afbeelding, of druk Ctrl+V om te plakken</div>
         <img id="bonImage" alt="" class="verborgen">
         <p class="status" id="bonStatus" role="status"></p>
       </section>
@@ -424,7 +439,7 @@
       </section>
       <section>
         <h2>Alle bonnen</h2>
-        <p class="muted">Nieuwste eerst. Tik op "details" voor de producten en de foto. Met "weg" haal je de bon en alle producten eruit.</p>
+        <p class="muted">Nieuwste eerst. Tik op "details" om de producten en de foto te zien, of op "aanpassen" om een bon achteraf te wijzigen. Met "weg" haal je de bon en alle producten eruit.</p>
         <div class="tabelwrap">
           <table>
             <thead><tr><th>Datum</th><th>Winkel</th><th>Wie</th><th class="num">Artikelen</th><th class="num">Bedrag</th><th></th></tr></thead>
@@ -782,18 +797,75 @@
     lezer.readAsDataURL(bestand);
   }
 
-  $("bonFile").addEventListener("change", function (ev) {
-    var bestand = ev.target.files && ev.target.files[0];
-    if (!bestand) return;
+  $("knopCamera").addEventListener("click", function () { $("bonFileCamera").click(); });
+  $("knopAlbum").addEventListener("click", function () { $("bonFile").click(); });
 
+  $("bonFile").addEventListener("change", function (ev) {
+    if (ev.target.files && ev.target.files[0]) behandelFoto(ev.target.files[0]);
+    ev.target.value = "";
+  });
+
+  $("knopPlakken").addEventListener("click", async function () {
+    try {
+      var items = await navigator.clipboard.read();
+      for (var i = 0; i < items.length; i++) {
+        var soort = items[i].types.filter(function (t) { return t.indexOf("image") === 0; })[0];
+        if (soort) {
+          var blob = await items[i].getType(soort);
+          behandelFoto(new File([blob], "geplakte-bon.png", { type: soort }));
+          return;
+        }
+      }
+      $("bonStatus").textContent = "Er staat geen afbeelding in je klembord. Kopieer eerst de bon in de winkel-app, of kies hem uit je album.";
+    } catch (e) {
+      $("bonStatus").textContent = "Plakken lukt niet in deze browser. Kies de bon dan uit je album.";
+    }
+  });
+
+  var vak = $("plakvak");
+  ["dragenter", "dragover"].forEach(function (soort) {
+    vak.addEventListener(soort, function (e) { e.preventDefault(); vak.classList.add("over"); });
+  });
+  ["dragleave", "drop"].forEach(function (soort) {
+    vak.addEventListener(soort, function () { vak.classList.remove("over"); });
+  });
+  vak.addEventListener("drop", function (e) {
+    e.preventDefault();
+    var f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) behandelFoto(f);
+  });
+
+  // Ctrl+V werkt overal in de app
+  document.addEventListener("paste", function (e) {
+    if (!staat.wie) return;
+    var items = e.clipboardData && e.clipboardData.items;
+    if (!items) return;
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].type.indexOf("image") === 0) {
+        toonPaneel("bon");
+        behandelFoto(items[i].getAsFile());
+        return;
+      }
+    }
+  });
+
+  $("bonFileCamera").addEventListener("change", function (ev) {
+    if (ev.target.files && ev.target.files[0]) behandelFoto(ev.target.files[0]);
+  });
+
+  function behandelFoto(bestand) {
+    if (!bestand) return;
     $("bonStatus").textContent = "Foto bekijken en de bon lezen...";
     $("bon-controle").classList.add("verborgen");
+    leesFoto(bestand);
+  }
 
+  function leesFoto(bestand) {
     verklein(bestand, async function (dataUrl) {
       var img = $("bonImage");
       if (dataUrl) { img.src = dataUrl; img.classList.remove("verborgen"); }
 
-      var bon = { winkel: "Supermarkt", datum: vandaagISO(), wie: staat.wie, regels: [], fotoData: dataUrl };
+      var bon = { winkel: "Supermarkt", datum: $("nieuwDatum").value || vandaagISO(), wie: staat.wie, regels: [], fotoData: dataUrl };
 
       try {
         var r = await fetch("/api?wat=lees-bon", {
@@ -823,7 +895,7 @@
       bewaarConcept();
       toonControle();
     });
-  });
+  }
 
   function bewaarConcept() {
     try {
@@ -976,12 +1048,12 @@
 
     $("bon-controle").classList.add("verborgen");
     $("bonImage").classList.add("verborgen");
-    $("bonFile").value = "";
     await laadAlles();
     tekenDashboard();
     tekenLade();
 
     $("mStatus").textContent = "";
+    $("nieuwDatum").value = vandaagISO();
     $("bonStatus").textContent = "Bon goedgekeurd en opgeslagen met " + regels.length + " artikelen." +
       (fotoFout ? " Let op: de foto kon niet worden bewaard." : "");
 
@@ -1005,7 +1077,6 @@
     try { localStorage.removeItem("concept"); } catch (e) { /* niets */ }
     $("bon-controle").classList.add("verborgen");
     $("bonImage").classList.add("verborgen");
-    $("bonFile").value = "";
     $("bonStatus").textContent = "Bon afgekeurd en weggegooid. Er is niets opgeslagen.";
     tekenLade();
   });
@@ -1228,6 +1299,26 @@
         meta.textContent = "Geüpload door " + b.wie + ", goedgekeurd door " + b.goedgekeurdDoor + (b.goedgekeurdOp ? " op " + b.goedgekeurdOp : "");
         cel.appendChild(meta);
       }
+
+      // de bon aanpassen: producten, aantallen, prijzen, winkel, datum en wie
+      var bewerkKnop = document.createElement("button");
+      bewerkKnop.textContent = "aanpassen";
+      bewerkKnop.style.marginTop = ".6rem";
+      var bewerkVak = document.createElement("div");
+      bewerkVak.classList.add("verborgen");
+      bewerkVak.style.marginTop = ".6rem";
+      bewerkKnop.addEventListener("click", function () {
+        if (bewerkVak.classList.contains("verborgen")) {
+          maakBewerkVak(bewerkVak, b);
+          bewerkVak.classList.remove("verborgen");
+          bewerkKnop.textContent = "sluiten";
+        } else {
+          bewerkVak.classList.add("verborgen");
+          bewerkKnop.textContent = "aanpassen";
+        }
+      });
+      cel.appendChild(bewerkKnop);
+      cel.appendChild(bewerkVak);
       if (b.foto) {
         var strook = document.createElement("div");
         strook.className = "fotostrook";
@@ -1280,6 +1371,147 @@
       body.appendChild(tr);
       body.appendChild(detail);
     });
+  }
+
+  function maakBewerkVak(vak, b) {
+    vak.innerHTML = "";
+
+    var velden = document.createElement("div");
+    velden.className = "invoervelden";
+    velden.style.marginTop = ".2rem";
+
+    var lblWinkel = document.createElement("label");
+    lblWinkel.className = "veld";
+    lblWinkel.textContent = "Winkel";
+    var inWinkel = document.createElement("input");
+    inWinkel.type = "text"; inWinkel.value = b.winkel || "";
+    lblWinkel.appendChild(inWinkel);
+
+    var lblDatum = document.createElement("label");
+    lblDatum.className = "veld";
+    lblDatum.textContent = "Datum";
+    var inDatum = document.createElement("input");
+    inDatum.type = "date"; inDatum.value = b.datum || "";
+    lblDatum.appendChild(inDatum);
+
+    var lblWie = document.createElement("label");
+    lblWie.className = "veld";
+    lblWie.textContent = "Wie deed deze boodschappen?";
+    var inWie = document.createElement("select");
+    GEZIN.forEach(function (n) {
+      var o = document.createElement("option");
+      o.value = n; o.textContent = n;
+      inWie.appendChild(o);
+    });
+    inWie.value = b.wie || staat.wie;
+    lblWie.appendChild(inWie);
+
+    velden.appendChild(lblWinkel); velden.appendChild(lblDatum); velden.appendChild(lblWie);
+    vak.appendChild(velden);
+
+    var regels = (b.regels || []).map(function (r) {
+      return { naam: r.naam, prijs: Number(r.prijs) || 0, aantal: Number(r.aantal) || 1 };
+    });
+
+    var wrap = document.createElement("div");
+    wrap.className = "tabelwrap";
+    var tabel = document.createElement("table");
+    tabel.innerHTML = "<thead><tr><th>Product</th><th>Aantal</th><th>Prijs</th><th></th></tr></thead>";
+    var body = document.createElement("tbody");
+    tabel.appendChild(body);
+
+    function tekenRegels() {
+      body.innerHTML = "";
+      regels.forEach(function (r, i) {
+        var tr = document.createElement("tr");
+
+        var tdN = document.createElement("td");
+        var inN = document.createElement("input");
+        inN.type = "text"; inN.value = r.naam;
+        inN.addEventListener("input", function () { r.naam = inN.value; });
+        tdN.appendChild(inN);
+
+        var tdA = document.createElement("td");
+        var inA = document.createElement("input");
+        inA.type = "number"; inA.min = "1"; inA.step = "1"; inA.value = r.aantal;
+        inA.addEventListener("input", function () { r.aantal = parseInt(inA.value, 10) || 1; });
+        tdA.appendChild(inA);
+
+        var tdP = document.createElement("td");
+        var inP = document.createElement("input");
+        inP.type = "number"; inP.step = "0.01"; inP.value = Number(r.prijs).toFixed(2);
+        inP.addEventListener("input", function () { r.prijs = parseFloat(inP.value) || 0; });
+        tdP.appendChild(inP);
+
+        var tdD = document.createElement("td");
+        var weg = document.createElement("button");
+        weg.textContent = "×";
+        weg.setAttribute("aria-label", r.naam + " verwijderen");
+        weg.addEventListener("click", function () { regels.splice(i, 1); tekenRegels(); });
+        tdD.appendChild(weg);
+
+        tr.appendChild(tdN); tr.appendChild(tdA); tr.appendChild(tdP); tr.appendChild(tdD);
+        body.appendChild(tr);
+      });
+    }
+    tekenRegels();
+    wrap.appendChild(tabel);
+    vak.appendChild(wrap);
+
+    var knoppen = document.createElement("div");
+    knoppen.className = "rij";
+    knoppen.style.marginTop = ".6rem";
+
+    var erbij = document.createElement("button");
+    erbij.textContent = "+ product erbij";
+    erbij.addEventListener("click", function () {
+      regels.push({ naam: "", prijs: 0, aantal: 1 });
+      tekenRegels();
+    });
+
+    var opslaan = document.createElement("button");
+    opslaan.className = "primary";
+    opslaan.textContent = "Wijzigingen opslaan";
+
+    var melding = document.createElement("p");
+    melding.className = "status";
+
+    opslaan.addEventListener("click", async function () {
+      var schoon = regels
+        .filter(function (r) { return r.naam.trim() !== ""; })
+        .map(function (r) {
+          var isMin = Number(r.prijs) < 0 || isKorting(r.naam, r.prijs);
+          return { naam: r.naam.trim(), prijs: isMin ? -Math.abs(Number(r.prijs) || 0) : Number(r.prijs) || 0, aantal: r.aantal || 1 };
+        });
+      if (!schoon.length) { melding.textContent = "Er staat nog geen product in deze bon."; return; }
+      opslaan.disabled = true;
+      melding.textContent = "Bezig met opslaan...";
+      try {
+        await haal("/api/gegevens?wat=bon-aanpassen", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: b.id,
+            winkel: inWinkel.value.trim() || "Supermarkt",
+            datum: inDatum.value || b.datum,
+            wie: inWie.value || b.wie,
+            regels: schoon,
+          }),
+        });
+        melding.textContent = "Opgeslagen. De cijfers zijn bijgewerkt.";
+        await laadAlles();
+        tekenDashboard();
+        toonPaneel("uitgaven");
+      } catch (fout) {
+        opslaan.disabled = false;
+        melding.textContent = "Opslaan mislukte: " + fout.message;
+      }
+    });
+
+    knoppen.appendChild(erbij);
+    knoppen.appendChild(opslaan);
+    vak.appendChild(knoppen);
+    vak.appendChild(melding);
   }
 
   function tekenFotos() {
@@ -1969,22 +2201,6 @@
       mBodyEl.appendChild(tr);
     });
 
-    // wie gaf wat uit in deze periode
-    var pStats = persoonStatistieken(bonnenInPeriode());
-    var pBox = $("dashPersonen");
-    pBox.innerHTML = "";
-    if (!pStats.length) pBox.innerHTML = '<p class="leeg">Nog geen bonnen in deze periode.</p>';
-    pStats.slice(0, 6).forEach(function (p) {
-      var rij = document.createElement("div");
-      rij.className = "mini";
-      var span = document.createElement("span");
-      span.innerHTML = "<strong>" + esc(p.wie) + "</strong> <span class=\"muted\">" + p.bonnen + " bon(nen)</span>";
-      var bedrag = document.createElement("strong");
-      bedrag.textContent = euro(p.som);
-      rij.appendChild(span); rij.appendChild(bedrag);
-      pBox.appendChild(rij);
-    });
-
     // tips
     var tBox = $("dashTips");
     tBox.innerHTML = "";
@@ -2109,6 +2325,7 @@
     if (b > 0) staat.budget = b;
   } catch (e) { /* niets */ }
   $("budgetVeld").value = staat.budget;
+  $("nieuwDatum").value = vandaagISO();
   tekenLijst();
   tekenAlles();
 
