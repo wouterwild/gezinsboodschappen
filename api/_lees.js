@@ -2,12 +2,27 @@
 
 const VRAAG =
   "Je krijgt een foto van een Nederlandse kassabon. Geef ALLEEN JSON terug, niets eromheen, in deze vorm: " +
-  '{"winkel":"naam of null","datum":"YYYY-MM-DD of null","regels":[{"naam":"productnaam zoals op de bon","aantal":1,"prijs":0.00}]} ' +
-  "prijs is de prijs per stuk in euro's. Laat subtotaal, btw, wisselgeld, pin en totaalregels weg. " +
-  "KORTINGEN: staat er een regel met korting, voordeel, actie, aanbieding, airmiles, statiegeld of een bedrag met een minteken " +
-  "ervoor, neem die dan op als eigen regel met een NEGATIEF bedrag, zodat het van het totaal afgaat. " +
-  "DATUM: zoek de datum van de aankoop op de bon en geef die als YYYY-MM-DD. Let op de Nederlandse volgorde: 03-04-2026 is " +
-  "3 april 2026 (dag-maand-jaar), niet 4 maart. Bij twijfel over de datum: null. " +
+  '{"winkel":"naam of null","datum":"YYYY-MM-DD of null","totaal_bon":0.00,"regels":[{"naam":"productnaam zoals op de bon","aantal":1,"prijs":0.00}]} ' +
+  "\n\nHOE EEN NEDERLANDSE KASSABON IS OPGEBOUWD:\n" +
+  "- Bovenaan staat de winkelnaam en vaak het filiaal en adres. Daaruit haal je de winkelnaam.\n" +
+  "- Daarna een kop met OMSCHRIJVING (of ARTIKEL/BENAMING) en EUR of BEDRAG. Links de productnaam, rechts het bedrag.\n" +
+  "- Achter een bedrag staat soms een letter: B = 9% btw (eten), A = 21% btw (huishouden, drank met alcohol). Die letter hoort NIET bij de prijs.\n" +
+  "- Aantallen: staat er '2 x 0,89' of '2 st' of 'x2', dan zijn er twee stuks. Het bedrag achter de regel is dan het totaal van die regel, " +
+  "dus de prijs per stuk is dat bedrag gedeeld door het aantal. Twijfel je? Zet aantal 1 en de prijs zoals op de bon.\n" +
+  "- Onder de producten staat Aantal of Aantal artikelen, dan Totaal of Te betalen, soms met een tweede regel eronder met hetzelfde bedrag.\n" +
+  "- Betaalwijze (PIN, bankpas, contant), wisselgeld, Merchant, Terminal, Periode en Transactie zijn GEEN producten.\n" +
+  "- Kortingen kunnen per regel staan (met een minteken of 'korting' erachter) of als apart blok onderaan. " +
+  "Neem ELKE korting op als eigen regel met een NEGATIEF bedrag, zodat hij van het totaal afgaat.\n" +
+  "- Statiegeld, emballage, airmiles, spaarzegels en 'coins' staan er vaak los bij. Statiegeld dat je betaalt is een regel; " +
+  "statiegeld dat je terugkrijgt of een korting is negatief.\n" +
+  "- Sommige winkels (Lidl, Aldi) zetten geen streepjes tussen de kolommen, maar wel de bedragen in een rechterkolom.\n" +
+  "- De klantversie van de bon (Kopie kaarthouder) is hetzelfde als de kassabon; lees hem één keer, niet dubbel.\n" +
+  "\nTOTAAL: zet het bedrag dat op de bon onder Totaal of Te betalen staat in het veld totaal_bon. " +
+  "Tel daarna je eigen regels op. Kom je niet op dat bedrag uit, kijk dan wat je mist: een regel die je oversloeg, " +
+  "een aantal dat je verkeerd las, of een korting die je vergat. Herstel het en geef pas daarna je antwoord. " +
+  "Klopt het bedrag niet precies door afronding, dan is dat goed.\n" +
+  "DATUM: zoek de aankoopdatum en geef die als YYYY-MM-DD. Let op de Nederlandse volgorde: 03-04-2026 is 3 april 2026 " +
+  "(dag-maand-jaar), niet 4 maart. Bij twijfel over de datum: null.\n" +
   "Rond geen prijzen af en verzin niets dat niet op de bon staat.";
 
 const wacht = (ms) => new Promise((k) => setTimeout(k, ms));
@@ -56,9 +71,14 @@ async function bijGoogle(base64, mime, model) {
 
 function netjes(tekst) {
   const bon = JSON.parse(tekst);
+  const som = (bon.regels || []).reduce((a, r) => a + (Number(r.prijs) || 0) * (Number(r.aantal) || 1), 0);
+  const opgave = Number(bon.totaal_bon) || null;
   return {
     winkel: bon.winkel || null,
     datum: bon.datum || null,
+    totaal_bon: opgave,
+    som_regels: Math.round(som * 100) / 100,
+    klopt: opgave ? Math.abs(som - opgave) < 0.05 : null,
     regels: (bon.regels || [])
       .map((r) => ({ naam: String(r.naam || "").trim(), prijs: Number(r.prijs) || 0, aantal: Number(r.aantal) || 1 }))
       .filter((r) => r.naam.length > 0),
