@@ -72,6 +72,7 @@ export async function bonOpslaan(d) {
 }
 
 export async function lijstActie(methode, d) {
+  if (d && d.wat === "lijst") d = d.body || d;
   const pad = "/rest/v1/lijstitems";
   const id = Number(d.id);
   if (methode === "POST") {
@@ -84,3 +85,4 @@ export async function lijstActie(methode, d) {
   } else return { fout: "Onbekende aanvraag." };
   return { gelukt: true };
 }
+
