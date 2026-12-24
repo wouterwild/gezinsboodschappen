@@ -153,10 +153,14 @@
   #onderbalk .binnen { display: flex; gap: .25rem; max-width: 34rem; margin: 0 auto; }
   #onderbalk button {
     flex: 1; border: none; background: transparent; box-shadow: none;
-    display: flex; flex-direction: column; align-items: center; gap: .15rem;
-    font-size: .66rem; color: var(--grijs); padding: .45rem .2rem; border-radius: 12px;
+    display: flex; flex-direction: column; align-items: center; gap: .2rem;
+    font-size: .64rem; color: var(--grijs); padding: .45rem .15rem; border-radius: 12px;
+    min-width: 0;
   }
-  #onderbalk button .icoon { font-size: 1.05rem; line-height: 1; }
+  #onderbalk button svg { fill: currentColor; }
+  #onderbalk button.actief svg { fill: var(--bruin); }
+  #onderbalk button svg { width: 1.5rem; height: 1.5rem; fill: currentColor; display: block; }
+  #onderbalk button span { line-height: 1.1; }
   #onderbalk button.actief { color: var(--bruin-donker); background: #f2e9dc; font-weight: 600; }
 
   /* ===== dashboard ===== */
@@ -1835,13 +1839,34 @@
 
 <div id="onderbalk">
   <div class="binnen">
-    <button data-paneel="overzicht"><span class="icoon">🏠</span>Overzicht</button>
-    <button data-paneel="bon"><span class="icoon">📷</span>Bon</button>
-    <button data-paneel="uitgaven"><span class="icoon">📊</span>Uitgaven</button>
-    <button data-paneel="producten"><span class="icoon">📦</span>Producten</button>
-    <button data-paneel="winkels"><span class="icoon">🏪</span>Winkels</button>
-    <button data-paneel="prijs"><span class="icoon">💰</span>Prijs</button>
-    <button data-paneel="lijst"><span class="icoon">📝</span>Lijst</button>
+    <button data-paneel="overzicht" aria-label="Overzicht">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.2 12 4l8 7.2V20a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg>
+      <span>Overzicht</span>
+    </button>
+    <button data-paneel="bon" aria-label="Bon">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2.2l1.2-1.6h7.2L16.8 6H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.6" r="3.4" fill="#fffdfa"/></svg>
+      <span>Bon</span>
+    </button>
+    <button data-paneel="uitgaven" aria-label="Uitgaven">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="12" width="4.2" height="8" rx="1.2"/><rect x="10" y="7.5" width="4.2" height="12.5" rx="1.2"/><rect x="16.5" y="4" width="4.2" height="16" rx="1.2"/></svg>
+      <span>Uitgaven</span>
+    </button>
+    <button data-paneel="producten" aria-label="Producten">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2 20 7.4v9.2L12 20.8 4 16.6V7.4z"/><path d="M4 7.4 12 11.6l8-4.2M12 11.6v9.2" fill="none" stroke="#fffdfa" stroke-width="1.5"/></svg>
+      <span>Producten</span>
+    </button>
+    <button data-paneel="winkels" aria-label="Winkels">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4.5h16l1.4 4.2a2.6 2.6 0 0 1-5 1 2.6 2.6 0 0 1-4.4 0 2.6 2.6 0 0 1-4.4 0 2.6 2.6 0 0 1-5-1z"/><path d="M5.2 11.2V20h13.6v-8.8" fill="none" stroke="#a4744c" stroke-width="1.6"/><rect x="9.6" y="14.4" width="4.8" height="5.6" rx=".7" fill="#fffdfa"/></svg>
+      <span>Winkels</span>
+    </button>
+    <button data-paneel="prijs" aria-label="Prijsverschil">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.4"/><path d="M14.4 9.2a3 3 0 0 0-4.8 0M9.6 14.8a3 3 0 0 0 4.8 0M12 6.6v2.6M12 14.8v2.6" fill="none" stroke="#fffdfa" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <span>Prijs</span>
+    </button>
+    <button data-paneel="lijst" aria-label="Lijstjes">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="3.5" width="15" height="17" rx="2.2"/><path d="M8 8.6h8M8 12.4h8M8 16.2h5" fill="none" stroke="#fffdfa" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <span>Lijst</span>
+    </button>
   </div>
 </div>
 </body>
