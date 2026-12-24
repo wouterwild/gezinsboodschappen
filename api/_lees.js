@@ -1,36 +1,38 @@
 // De bonfoto lezen: eerst OpenAI (betaald, direct beschikbaar), dan Google als achtervang.
 
-const VRAAG =
-  "Je krijgt een foto van een Nederlandse kassabon. Geef ALLEEN JSON terug, niets eromheen, in deze vorm: " +
-  '{"winkel":"naam of null","datum":"YYYY-MM-DD of null","totaal_bon":0.00,"regels":[{"naam":"productnaam","aantal":1,"prijs":0.00,"regelbedrag":0.00,"twijfel":false}]} ' +
-  "twijfel is true als je over die regel zelf niet zeker bent (onduidelijk gedrukt, onduidelijk aantal). Anders false.\n" +
-  "\n\nDE KOLOMMEN: links de omschrijving (OMSCHRIJVING), dan een aantal, en HELEMAAL RECHTS het bedrag in EUR. " +
-  "HET BEDRAG DAT HET VERST NAAR RECHTS STAAT IS HET BEDRAG DAT TELT. Dat is het bedrag van die hele regel.\n" +
-  "regelbedrag is het bedrag dat op de bon in de rechterkolom achter die regel staat, precies zoals gedrukt.\n" +
-  "\nAANTAL EN PRIJS - dit is de belangrijkste regel:\n" +
-  "- LET OP: een getal in de PRODUCTNAAM is geen aantal. 'Tissuedoos 3 laags' is één product met 3 laags in de naam, " +
-  "dus aantal 1 en het bedrag rechts (bijvoorbeeld 8,37) als prijs. Neem nooit een getal uit de naam als aantal.\n" +
-  "- LET OP: staat er wel een aantal vóór de regel ('2 x 0,82'), dan is het aantal 2 en de prijs 0,82, en staat er rechts 1,64. " +
-  "Vul aantal 2 en prijs 0,82 in, en regelbedrag 1.64.\n" +
-  "- Staat er '3 x 4,79', dan betekent dat: 3 stuks, 4,79 per stuk. Het bedrag helemaal rechts is dan 14,37. " +
-  "Vul in: aantal 3, prijs 4.79. Dus prijs is de prijs PER STUK, niet het bedrag achteraan.\n" +
-  "- Staat er '2 x 2,49' en rechts 4,98, dan is het aantal 2 en de prijs 2.49.\n" +
-  "- Staat er geen aantal voor de regel, dan is het aantal 1 en de prijs het bedrag rechts.\n" +
-  "- Reken altijd na: aantal x prijs moet gelijk zijn aan het bedrag dat rechts staat. Klopt dat niet, " +
-  "neem dan het bedrag rechts als waarheid en pas de prijs aan: prijs = bedrag rechts / aantal.\n" +
-  "- Zet NOOIT het bedrag van de regel én de stukprijs in hetzelfde veld, en laat geen tweede getal als prijs doorglippen.\n" +
-  "\nKORTINGEN: staat er 'Lidl Plus korting', 'In prijs verlaagd', 'korting', 'voordeel', 'actie', 'airmiles' of een bedrag met een minteken, " +
-  "dan is dat een eigen regel met een NEGATIEF bedrag. Zo gaan ze van het totaal af.\n" +
-  "\nWAT GEEN PRODUCTEN ZIJN: OMSCHRIJVING (de kop), Aantal, Totaal, Te betalen, Bankpas, PIN, contant, wisselgeld, " +
-  "Merchant, Terminal, Periode, Transactie, Kopie kaarthouder, btw-regels. Sla die over.\n" +
-  "Achter een bedrag staat soms een B of A: dat is het btw-tarief, geen prijs.\n" +
-  "\nTOTAAL: zet het bedrag achter Totaal of Te betalen in totaal_bon. Tel daarna je eigen regels op " +
-  "(aantal x prijs, met de kortingen eraf) en vergelijk met dat totaal. Klopt het niet, zoek dan de fout: " +
-  "een regel die je oversloeg, een aantal dat je verkeerd las, of een regel waar je het regelbedrag als stukprijs nam. " +
-  "Herstel het en geef pas daarna je antwoord. Een klein verschil door afronding is goed.\n" +
-  "\nDATUM: zoek de aankoopdatum als YYYY-MM-DD. Nederlands: 03-04-2026 is 3 april 2026 (dag-maand-jaar), niet 4 maart. " +
-  "Bij twijfel: null.\n" +
-  "Rond geen prijzen af en verzin niets dat niet op de bon staat.";
+// Stap 1: alleen de producten, zonder kortingen. Stap 2: de kortingen apart.
+const VRAAG = [
+  "Je krijgt een foto van een Nederlandse kassabon. Er zijn TWEE lijsten nodig. Geef ALLEEN JSON terug, niets eromheen:",
+  '{"winkel":"naam of null","datum":"YYYY-MM-DD of null","totaal_bon":0.00,',
+  '"producten":[{"naam":"productnaam","aantal":1,"prijs":0.00,"regelbedrag":0.00,"twijfel":false}],',
+  '"kortingen":[{"naam":"waar de korting bij hoort","bedrag":0.00}]}',
+  "",
+  "LIJST 1 - PRODUCTEN: alles wat je betaalt, zonder de kortingen.",
+  "Elke regel van de bon waar een positief bedrag rechts staat, komt hier in.",
+  "Links staat de omschrijving, dan een aantal, dan HELEMAAL RECHTS het bedrag in EUR.",
+  "Het bedrag helemaal rechts is het bedrag van die hele regel; dat is regelbedrag.",
+  "aantal en prijs vul je zo in: staat er '3 x 4,79' en rechts 14,37, dan aantal 3 en prijs 4.79 (prijs per stuk).",
+  "Staat er geen aantal voor de regel, dan aantal 1 en de prijs is het bedrag rechts.",
+  "Staat er '2 x 0,82' en rechts 1,64, dan aantal 2 en prijs 0,82.",
+  "LET OP: een getal in de productnaam is geen aantal. 'Tissuedoos 3 laags' is een product met 3 laags in de naam.",
+  "Neem dan aantal 1 en het bedrag rechts als prijs.",
+  "twijfel is true als je over die regel zelf niet zeker bent. Anders false.",
+  "Reken na: aantal x prijs moet het regelbedrag zijn. Klopt dat niet, neem dan het regelbedrag als waarheid.",
+  "",
+  "LIJST 2 - KORTINGEN: elke regel met een korting of een negatief bedrag.",
+  "Dat zijn regels met woorden als korting, Lidl Plus korting, In prijs verlaagd, voordeel, actie, airmiles, statiegeld terug,",
+  "of een bedrag met een minteken ervoor. Zet het bedrag er ZONDER minteken in, dus 1.60 in plaats van -1.60.",
+  "Laat deze regels NIET in de productenlijst terugkomen; ze horen alleen hier.",
+  "",
+  "WAT GEEN PRODUCT IS EN GEEN KORTING: OMSCHRIJVING (de kop), Aantal, Totaal, Te betalen, Bankpas, PIN, contant,",
+  "wisselgeld, Merchant, Terminal, Periode, Transactie, Kopie kaarthouder en btw-regels. Sla die over.",
+  "Een B of A achter een bedrag is het btw-tarief, geen prijs.",
+  "",
+  "totaal_bon: het bedrag achter Totaal of Te betalen.",
+  "Controleer: alle producten bij elkaar, daar de kortingen van af, moet totaal_bon zijn.",
+  "DATUM: de aankoopdatum als YYYY-MM-DD. Nederlands: 03-04-2026 is 3 april 2026 (dag-maand-jaar), niet 4 maart.",
+  "Rond geen prijzen af en verzin niets dat niet op de bon staat.",
+].join("\n");
 
 const wacht = (ms) => new Promise((k) => setTimeout(k, ms));
 
