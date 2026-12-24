@@ -621,24 +621,46 @@
   }
 
   var CATS = [
-    { naam: "Groente & fruit", woorden: ["appel", "banaan", "tomaat", "komkommer", "paprika", "sla", "wortel", "aardbei", "bloemkool", "broccoli", "spinazie", "citroen", "avocado", "druiven", "mandarijn"] },
-    { naam: "Brood & bakkerij", woorden: ["brood", "bolletjes", "stokbrood", "croissant", "beschuit", "crackers"] },
-    { naam: "Zuivel & eieren", woorden: ["melk", "kaas", "yoghurt", "kwark", "boter", "eieren", "room", "vla", "skyr"] },
-    { naam: "Vlees & vis", woorden: ["kip", "gehakt", "vlees", "worst", "spek", "ham", "zalm", "vis", "biefstuk", "schnitzel"] },
-    { naam: "Diepvries", woorden: ["pizza", "friet", "diepvries", "ijs", "loempia"] },
-    { naam: "Dranken", woorden: ["cola", "frisdrank", "sap", "jus", "koffie", "thee", "water", "bier", "wijn", "limonade"] },
-    { naam: "Voorraadkast", woorden: ["pasta", "rijst", "spaghetti", "meel", "suiker", "olie", "soep", "bonen", "muesli", "cornflakes", "pindakaas", "jam", "honing", "chips", "noten", "chocolade", "koek", "azijn", "kruiden"] },
-    { naam: "Huishouden", woorden: ["wasmiddel", "afwasmiddel", "wc", "papier", "schoonmaak", "zeep", "shampoo", "tandpasta", "vuilniszakken", "vaatwastabletten"] }
+    { naam: "Groente & fruit", woorden: ["appel", "appels", "banaan", "bananen", "tomaat", "tomaten", "komkommer", "paprika", "sla", "slas", "salade", "wortel", "wortelen", "aardbei", "bloemkool", "broccoli", "spinazie", "ui ", "uien", "citroen", "avocado", "druiven", "mandarijn", "sinaasappel", "peer", "peren", "aardappel", "aardappelen", "courgette", "aubergine", "prei", "boerenkool", "spruitjes", "champignon", "knoflook", "gember", "mango", "kiwi", "meloen", "ananas", "bosbes", "framboos", "aardbeien", "kruiden", "peterselie", "bieslook", "basilicum", "rucola", "witlof", "andijvie", "asperge", "doperwt", "sperzieboon", "radijs", "raap", "knolselderij", "pastinaak", "paksoi", "taugé"] },
+    { naam: "Brood & bakkerij", woorden: ["brood", "bolletjes", "bol", "stokbrood", "croissant", "beschuit", "crackers", "bagel", "pistolet", "krentenbol", "broodje", "tortilla", "wrap", "pita", "focaccia", "ciabatta", "cake", "taart", "gebak", "muffin", "donut", "pain"] },
+    { naam: "Zuivel & eieren", woorden: ["melk", "kaas", "yoghurt", "kwark", "boter", "eieren", "ei ", "eitjes", "room", "vla", "skyr", "slagroom", "kruidenboter", "knoflookboter", "zure room", "creme fraiche", "crème fraîche", "mascarpone", "mozzarella", "margarine", "halvarine", "karnemelk", "chocomelk", "sojamelk", "havermelk", "amandelmelk", "geitenkaas", "brie", "camembert", "feta", "parmezaan", "roomkaas", "hüttenkäse", "pudding", "toetje", "dessert", "ijs "] },
+    { naam: "Vlees & vis", woorden: ["kip", "kipfilet", "gehakt", "vlees", "biefstuk", "schnitzel", "zalm", "vis", "garnalen", "wokgarnalen", "haring", "tonijn", "kabeljauw", "tilapia", "mosselen", "rib", "braadworst", "rundergehakt", "varkenshaas", "speklap", "hamburger", "bal", "gehaktbal", "sate", "saté", "kalkoen", "eend", "lam", "ossenhaas", "entrecote", "panga", "gamba"] },
+    { naam: "Vleeswaren & kaas", woorden: ["ham", "worst", "salami", "cervelaat", "filet americain", "paté", "leverworst", "rookworst", "grillworst", "spek", "bacon", "chorizo", "mortadella", "rookvlees", "katenspek", "gehaktbrood"] },
+    { naam: "Voorraadkast", woorden: ["pasta", "penne", "rijst", "spaghetti", "macaroni", "noedel", "mie", "meel", "bloem", "suiker", "olie", "azijn", "soep", "bonen", "bruine bonen", "kidney", "kikkererwt", "linzen", "muesli", "cornflakes", "granola", "pindakaas", "jam", "honing", "chocoladepasta", "hagelslag", "nutella", "mayonaise", "ketchup", "mosterd", "curry", "sambal", "saus", "bouillon", "zout", "peper", "kruidenmix", "bakpoeder", "vanillesuiker", "gelatine", "amandelen", "noten", "rozijnen", "kokosmelk", "tomatenblokjes", "passata", "pesto", "taco", "couscous", "quinoa", "wokgroente", "kokos"] },
+    { naam: "Snacks & koek", woorden: ["chips", "nootjes", "borrelnootjes", "popcorn", "zoutjes", "koek", "koekjes", "biscuit", "wafel", "stroopwafel", "chocolade", "bonbon", "snoep", "drop", "toffee", "lolly", "kauwgom", "marshmallow", "pinda", "cashew", "pistache", "olijven", "tapas"] },
+    { naam: "Diepvries", woorden: ["diepvries", "pizza", "friet", "patat", "loempia", "kroket", "frikandel", "bitterbal", "loempia", "spinazie a la creme", "roomijs", "magnum", "ben & jerry", "diepgevroren", "ijslolly", "waterijs"] },
+    { naam: "Dranken", woorden: ["cola", "frisdrank", "sap", "jus", "sinaasappelsap", "appelsap", "koffie", "koffiebonen", "koffiepads", "thee", "water", "spa", "bier", "pils", "wijn", "limonade", "ranja", "siroop", "energiedrank", "ice tea", "tonic", "fris", "mineraalwater", "champagne", "prosecco", "rosé", "whisky", "likeur", "cider"] },
+    { naam: "Huishouden", woorden: ["wasmiddel", "wasverzachter", "afwasmiddel", "vaatwastabletten", "wc papier", "toiletpapier", "tissue", "keukenpapier", "schoonmaak", "allesreiniger", "zeep", "vuilniszakken", "vuilniszak", "vaatdoek", "spons", "dweil", "vuilnis", "aluminiumfolie", "vershoudfolie", "bakpapier", "boterhamzakjes", "lamp", "batterij", "gloeilamp", "kaars", "kaarsen", "aansteker", "wc", "ontstopper", "bevochtiger", "was"] },
+    { naam: "Persoonlijke verzorging", woorden: ["shampoo", "tandpasta", "tandenborstel", "deodorant", "douchegel", "bodylotion", "handzeep", "scheerschuim", "mesjes", "scheermes", "tampons", "maandverband", "inlegkruisjes", "make-up", "mascara", "lippenstift", "parfum", "aftershave", "haargel", "wattenstaafjes", "wattenschijfjes", "toiletzeep", "crème", "zonnebrand", "tissues", "luierdoekjes"] },
+    { naam: "Drogist & medicijnen", woorden: ["paracetamol", "ibuprofen", "aspirine", "pleisters", "verband", "vitamine", "hoestdrank", "neusspray", "oordopjes", "mondwater", "floss", "oogdruppels", "zalf", "thermometer"] },
+    { naam: "Baby & huisdieren", woorden: ["luiers", "babyvoeding", "flesvoeding", "hondenvoer", "kattenvoer", "hondenbrokken", "kattenbrokken", "hondensnoep", "kattenbak", "hondenriem", "vogelvoer", "konijnenvoer", "dierenvoer", "kattengrit", "speelgoed", "baby"] },
   ];
+  var ALLE_CATS = CATS.map(function (c) { return c.naam; }).concat(["Overig"]);
+
+  // eigen indeling per product: wat de gebruiker zelf toewijst, wint
+  var EIGEN_CAT = (function () {
+    try { return JSON.parse(localStorage.getItem("eigenCategorie") || "{}"); } catch (e) { return {}; }
+  })();
+
+  function bewaarEigenCat() {
+    try { localStorage.setItem("eigenCategorie", JSON.stringify(EIGEN_CAT)); } catch (e) { /* niets */ }
+  }
+
 
   function categorie(naam) {
-    var n = (naam || "").toLowerCase();
+    var n = (naam || "").toLowerCase().trim();
+    if (!n) return "Overig";
+    if (EIGEN_CAT[n]) return EIGEN_CAT[n];          // eigen indeling eerst
+    var treffer = null;
     for (var i = 0; i < CATS.length; i++) {
       for (var j = 0; j < CATS[i].woorden.length; j++) {
-        if (n.indexOf(CATS[i].woorden[j]) !== -1) return CATS[i].naam;
+        var w = CATS[i].woorden[j];
+        if (n.indexOf(w) === -1) continue;
+        // langste treffer wint, zodat 'koffiebonen' niet bij melk terechtkomt
+        if (!treffer || w.length > treffer.woord.length) treffer = { naam: CATS[i].naam, woord: w };
       }
     }
-    return "Overig";
+    return treffer ? treffer.naam : "Onbekend";
   }
 
   function regelBedrag(r) { return (Number(r.prijs) || 0) * (Number(r.aantal) || 1); }
