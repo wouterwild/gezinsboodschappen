@@ -1,7 +1,7 @@
 // Alles in een: levert de pagina en handelt de gegevens af.
 import fs from "node:fs";
 import path from "node:path";
-import { mag, gegevens, bonOpslaan, lijstActie } from "./_taken.js";
+import { mag, gegevens, bonOpslaan, bonWeg, lijstActie } from "./_taken.js";
 import { lees } from "./_lees.js";
 
 // Ruim de tijd voor de AI: een foto lezen mag even duren.
@@ -52,6 +52,7 @@ export default async function handler(req, res) {
 
     if (req.method === "GET" && wat === "alles") return res.status(200).json(await gegevens());
     if (req.method === "POST" && wat === "bon") return res.status(200).json(await bonOpslaan(d));
+    if (req.method === "DELETE" && wat === "bon-weg") return res.status(200).json(await bonWeg(d));
     if (wat === "lijst") return res.status(200).json(await lijstActie(req.method, { wat, body: d }));
 
     return res.status(400).json({ fout: "Onbekende aanvraag." });
