@@ -71,6 +71,27 @@ export async function bonOpslaan(d) {
   return { gelukt: true, foto_fout };
 }
 
+// Een bon weghalen, met alles wat eraan hangt.
+export async function bonWeg(d) {
+  if (!d || !d.id) return { fout: "Geen bon opgegeven." };
+  const bon = await sb("/rest/v1/bonnen?id=eq." + encodeURIComponent(d.id) + "&select=*");
+  if (!bon || !bon.length) return { fout: "Die bon bestaat niet meer." };
+
+  // eerst de producten, dan de bon zelf
+  await sb("/rest/v1/bonregels?bon_id=eq." + encodeURIComponent(d.id), "DELETE");
+  await sb("/rest/v1/bonnen?id=eq." + encodeURIComponent(d.id), "DELETE");
+
+  // de foto uit de opslag halen, als die er is
+  if (bon[0].foto_pad) {
+    try {
+      await fetch(basis() + "/storage/v1/object/bonfotos/" + bon[0].foto_pad, {
+        method: "DELETE", headers: koppen({}),
+      });
+    } catch (e) { console.error(e); }
+  }
+  return { gelukt: true };
+}
+
 export async function lijstActie(methode, d) {
   // de lijst gaat als { wat, body } binnen vanuit de pagina
   if (d && d.wat === "lijst") d = d.body || d;
