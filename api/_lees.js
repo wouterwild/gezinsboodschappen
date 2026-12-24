@@ -4,7 +4,11 @@ const VRAAG =
   "Je krijgt een foto van een Nederlandse kassabon. Geef ALLEEN JSON terug, niets eromheen, in deze vorm: " +
   '{"winkel":"naam of null","datum":"YYYY-MM-DD of null","regels":[{"naam":"productnaam zoals op de bon","aantal":1,"prijs":0.00}]} ' +
   "prijs is de prijs per stuk in euro's. Laat subtotaal, btw, wisselgeld, pin en totaalregels weg. " +
-  "Zet elke korting als eigen regel met een negatieve prijs. Rond geen prijzen af en verzin niets dat niet op de bon staat.";
+  "KORTINGEN: staat er een regel met korting, voordeel, actie, aanbieding, airmiles, statiegeld of een bedrag met een minteken " +
+  "ervoor, neem die dan op als eigen regel met een NEGATIEF bedrag, zodat het van het totaal afgaat. " +
+  "DATUM: zoek de datum van de aankoop op de bon en geef die als YYYY-MM-DD. Let op de Nederlandse volgorde: 03-04-2026 is " +
+  "3 april 2026 (dag-maand-jaar), niet 4 maart. Bij twijfel over de datum: null. " +
+  "Rond geen prijzen af en verzin niets dat niet op de bon staat.";
 
 const wacht = (ms) => new Promise((k) => setTimeout(k, ms));
 
