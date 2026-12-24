@@ -82,19 +82,41 @@ async function bijGoogle(base64, mime, model, vraag) {
 
 function netjes(tekst) {
   const bon = JSON.parse(tekst);
-  const som = (bon.regels || []).reduce((a, r) => a + (Number(r.prijs) || 0) * (Number(r.aantal) || 1), 0);
+
+  // de producten: alles wat je betaalt, zonder kortingen
+  const bron = Array.isArray(bon.producten) ? bon.producten : (bon.regels || []);
+  const producten = bron
+    .map((r) => ({
+      naam: String(r.naam || "").trim(),
+      prijs: Number(r.prijs) || 0,
+      aantal: Number(r.aantal) || 1,
+    }))
+    .filter((r) => r.naam.length > 0);
+
+  const regelbedragen = bron.map((r) => (r.regelbedrag === undefined || r.regelbedrag === null ? null : Number(r.regelbedrag)));
+  const twijfels = bron.map((r) => r.twijfel === true);
+
+  // de kortingen: een eigen lijst, als min-regels
+  const kortingen = (bon.kortingen || [])
+    .map((k) => ({ naam: String(k.naam || "korting").trim() || "korting", bedrag: Math.abs(Number(k.bedrag) || 0) }))
+    .filter((k) => k.bedrag > 0);
+
+  const bruto = producten.reduce((a, r) => a + r.prijs * r.aantal, 0);
+  const kortingSom = kortingen.reduce((a, k) => a + k.bedrag, 0);
+  const netto = Math.round((bruto - kortingSom) * 100) / 100;
   const opgave = Number(bon.totaal_bon) || null;
+
   return {
     winkel: bon.winkel || null,
     datum: bon.datum || null,
     totaal_bon: opgave,
-    som_regels: Math.round(som * 100) / 100,
-    klopt: opgave ? Math.abs(som - opgave) < 0.05 : null,
-    regels: (bon.regels || [])
-      .map((r) => ({ naam: String(r.naam || "").trim(), prijs: Number(r.prijs) || 0, aantal: Number(r.aantal) || 1 }))
-      .filter((r) => r.naam.length > 0),
-    regelbedragen: (bon.regels || []).map((r) => (r.regelbedrag === undefined ? null : Number(r.regelbedrag))),
-    twijfels: (bon.regels || []).map((r) => r.twijfel === true),
+    brutobedrag: Math.round(bruto * 100) / 100,
+    kortingbedrag: Math.round(kortingSom * 100) / 100,
+    som_regels: netto,
+    klopt: opgave ? Math.abs(netto - opgave) < 0.06 : null,
+    regels: producten.concat(kortingen.map((k) => ({ naam: k.naam, prijs: -k.bedrag, aantal: 1, korting: true }))),
+    regelbedragen: regelbedragen.concat(kortingen.map(() => null)),
+    twijfels: twijfels.concat(kortingen.map(() => false)),
   };
 }
 
