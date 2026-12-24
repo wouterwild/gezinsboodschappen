@@ -1,4 +1,4 @@
-// De bonfoto lezen: eerst Google, dan OpenAI, en nooit opgeven zonder iets terug te geven.
+// De bonfoto lezen: eerst OpenAI (betaald, direct beschikbaar), dan Google als achtervang.
 
 const VRAAG =
   "Je krijgt een foto van een Nederlandse kassabon. Geef ALLEEN JSON terug, niets eromheen, in deze vorm: " +
@@ -7,24 +7,6 @@ const VRAAG =
   "Zet elke korting als eigen regel met een negatieve prijs. Rond geen prijzen af en verzin niets dat niet op de bon staat.";
 
 const wacht = (ms) => new Promise((k) => setTimeout(k, ms));
-
-// ---- Google ----
-async function bijGoogle(base64, mime, model) {
-  const sleutel = (process.env.GOOGLE_AI_KEY || "").trim();
-  if (!sleutel) throw new Error("geen Google-sleutel");
-  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": sleutel },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: VRAAG }, { inline_data: { mime_type: mime, data: base64 } }] }],
-      generationConfig: { responseMimeType: "application/json" },
-    }),
-  });
-  const t = await r.text();
-  if (!r.ok) throw new Error("Google " + model + " (" + r.status + "): " + t.slice(0, 200));
-  const j = JSON.parse(t);
-  return j.candidates[0].content.parts.map((p) => p.text || "").join("");
-}
 
 // ---- OpenAI ----
 async function bijOpenAI(base64, mime) {
@@ -50,12 +32,33 @@ async function bijOpenAI(base64, mime) {
   return JSON.parse(t).choices[0].message.content;
 }
 
+// ---- Google ----
+async function bijGoogle(base64, mime, model) {
+  const sleutel = (process.env.GOOGLE_AI_KEY || "").trim();
+  if (!sleutel) throw new Error("geen Google-sleutel");
+  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": sleutel },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: VRAAG }, { inline_data: { mime_type: mime, data: base64 } }] }],
+      generationConfig: { responseMimeType: "application/json" },
+    }),
+  });
+  const t = await r.text();
+  if (!r.ok) throw new Error("Google " + model + " (" + r.status + "): " + t.slice(0, 200));
+  const j = JSON.parse(t);
+  return j.candidates[0].content.parts.map((p) => p.text || "").join("");
+}
+
 function netjes(tekst) {
   const bon = JSON.parse(tekst);
-  const regels = (bon.regels || [])
-    .map((r) => ({ naam: String(r.naam || "").trim(), prijs: Number(r.prijs) || 0, aantal: Number(r.aantal) || 1 }))
-    .filter((r) => r.naam.length > 0);
-  return { winkel: bon.winkel || null, datum: bon.datum || null, regels };
+  return {
+    winkel: bon.winkel || null,
+    datum: bon.datum || null,
+    regels: (bon.regels || [])
+      .map((r) => ({ naam: String(r.naam || "").trim(), prijs: Number(r.prijs) || 0, aantal: Number(r.aantal) || 1 }))
+      .filter((r) => r.naam.length > 0),
+  };
 }
 
 export async function lees(d) {
@@ -63,14 +66,12 @@ export async function lees(d) {
   const mime = d.mime || "image/jpeg";
   if (!base64) return { fout: "Geen foto meegestuurd." };
 
-  // per poging: eerst het snelste model van Google, dan de lichtere, dan OpenAI
+  // twee snelle pogingen bij OpenAI, dan Google als achtervang
   const pogingen = [
-    ["Google 3.8 Flash", () => bijGoogle(base64, mime, "gemini-3.8-flash")],
+    ["OpenAI", () => bijOpenAI(base64, mime)],
+    ["OpenAI", () => bijOpenAI(base64, mime)],
     ["Google 3.8 Flash", () => bijGoogle(base64, mime, "gemini-3.8-flash")],
     ["Google 3.5 Flash Lite", () => bijGoogle(base64, mime, "gemini-3.5-flash-lite")],
-    ["OpenAI", () => bijOpenAI(base64, mime)],
-    ["Google 3.8 Flash", () => bijGoogle(base64, mime, "gemini-3.8-flash")],
-    ["OpenAI", () => bijOpenAI(base64, mime)],
   ];
 
   const fouten = [];
@@ -83,8 +84,7 @@ export async function lees(d) {
     } catch (e) {
       fouten.push(e.message);
     }
-    // korte pauze tussen pogingen, iets langer na elke ronde
-    await wacht(700 + i * 400);
+    await wacht(400 + i * 300);
   }
 
   return {
