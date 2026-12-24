@@ -2,10 +2,16 @@
 
 const VRAAG =
   "Je krijgt een foto van een Nederlandse kassabon. Geef ALLEEN JSON terug, niets eromheen, in deze vorm: " +
-  '{"winkel":"naam of null","datum":"YYYY-MM-DD of null","totaal_bon":0.00,"regels":[{"naam":"productnaam","aantal":1,"prijs":0.00}]} ' +
+  '{"winkel":"naam of null","datum":"YYYY-MM-DD of null","totaal_bon":0.00,"regels":[{"naam":"productnaam","aantal":1,"prijs":0.00,"regelbedrag":0.00,"twijfel":false}]} ' +
+  "twijfel is true als je over die regel zelf niet zeker bent (onduidelijk gedrukt, onduidelijk aantal). Anders false.\n" +
   "\n\nDE KOLOMMEN: links de omschrijving (OMSCHRIJVING), dan een aantal, en HELEMAAL RECHTS het bedrag in EUR. " +
   "HET BEDRAG DAT HET VERST NAAR RECHTS STAAT IS HET BEDRAG DAT TELT. Dat is het bedrag van die hele regel.\n" +
+  "regelbedrag is het bedrag dat op de bon in de rechterkolom achter die regel staat, precies zoals gedrukt.\n" +
   "\nAANTAL EN PRIJS - dit is de belangrijkste regel:\n" +
+  "- LET OP: een getal in de PRODUCTNAAM is geen aantal. 'Tissuedoos 3 laags' is één product met 3 laags in de naam, " +
+  "dus aantal 1 en het bedrag rechts (bijvoorbeeld 8,37) als prijs. Neem nooit een getal uit de naam als aantal.\n" +
+  "- LET OP: staat er wel een aantal vóór de regel ('2 x 0,82'), dan is het aantal 2 en de prijs 0,82, en staat er rechts 1,64. " +
+  "Vul aantal 2 en prijs 0,82 in, en regelbedrag 1.64.\n" +
   "- Staat er '3 x 4,79', dan betekent dat: 3 stuks, 4,79 per stuk. Het bedrag helemaal rechts is dan 14,37. " +
   "Vul in: aantal 3, prijs 4.79. Dus prijs is de prijs PER STUK, niet het bedrag achteraan.\n" +
   "- Staat er '2 x 2,49' en rechts 4,98, dan is het aantal 2 en de prijs 2.49.\n" +
@@ -85,17 +91,24 @@ function netjes(tekst) {
     regels: (bon.regels || [])
       .map((r) => ({ naam: String(r.naam || "").trim(), prijs: Number(r.prijs) || 0, aantal: Number(r.aantal) || 1 }))
       .filter((r) => r.naam.length > 0),
+    regelbedragen: (bon.regels || []).map((r) => (r.regelbedrag === undefined ? null : Number(r.regelbedrag))),
+    twijfels: (bon.regels || []).map((r) => r.twijfel === true),
   };
 }
 
 // tweede poging: met de afwijking erbij, zodat het model gericht kan herstellen
-function herstelVraag(som, opgave, regels) {
-  const lijst = regels.map((r) => r.aantal + " x " + r.prijs + " = " + (Math.round(r.aantal * r.prijs * 100) / 100) + "  (" + r.naam + ")").join("; ");
+function herstelVraag(som, opgave, regels, bedragen) {
+  const lijst = regels.map((r, i) => {
+    const ruw = bedragen && bedragen[i] != null ? bedragen[i] : "?";
+    return r.naam + ": jij " + r.aantal + " x " + r.prijs + " = " + (Math.round(r.aantal * r.prijs * 100) / 100) + ", op de bon " + ruw;
+  }).join("; ");
   return VRAAG +
     "\n\nLET OP - je vorige antwoord klopte niet. Je regels telden op tot " + som.toFixed(2) +
     " maar op de bon staat " + opgave.toFixed(2) + ". Dit had je: " + lijst + ". " +
-    "Kijk opnieuw naar de bon: staat er bij een regel een aantal zoals '3 x 4,79' terwijl jij het bedrag achteraan als prijs nam? " +
-    "Controleer elke regel met aantal x prijs = bedrag rechts, en geef daarna het volledige, verbeterde antwoord.";
+    "Kijk opnieuw naar de bon en let op deze twee dingen: " +
+    "(1) staat er een aantal zoals '2 x 0,82' terwijl jij aantal 1 nam, dan mist er een verdubbeling; " +
+    "(2) staat er een getal in de productnaam zoals 'Tissuedoos 3 laags', dan is dat GEEN aantal maar een omschrijving. " +
+    "Controleer elke regel met aantal x prijs = het bedrag rechts, en geef daarna het volledige, verbeterde antwoord.";
 }
 
 export async function lees(d) {
@@ -115,17 +128,27 @@ export async function lees(d) {
   for (let i = 0; i < pogingen.length; i++) {
     const [naam, doen] = pogingen[i];
     try {
-      let uit = netjes(await doen());
+      let uit = netjes(await doen(null));
       if (!uit.regels.length) throw new Error("geen regels gelezen");
 
       // klopt de som niet met het totaal op de bon? dan gericht opnieuw vragen
       if (uit.totaal_bon && !uit.klopt) {
         try {
-          const tweede = netjes(await doen(herstelVraag(uit.som_regels, uit.totaal_bon, uit.regels)));
+          const tweede = netjes(await doen(herstelVraag(uit.som_regels, uit.totaal_bon, uit.regels, uit.regelbedragen)));
           if (tweede.regels.length && (tweede.klopt || Math.abs(tweede.som_regels - uit.totaal_bon) < Math.abs(uit.som_regels - uit.totaal_bon))) {
             uit = tweede;
           }
         } catch (e) { fouten.push("herkansing: " + e.message); }
+      }
+
+      // een tweede, onafhankelijke lezing om fouten op te sporen
+      if (uit.totaal_bon && !uit.klopt) {
+        try {
+          const derde = netjes(await doen(null));
+          if (derde.regels.length && Math.abs(derde.som_regels - uit.totaal_bon) < Math.abs(uit.som_regels - uit.totaal_bon)) {
+            uit = derde;
+          }
+        } catch (e) { fouten.push("tweede lezing: " + e.message); }
       }
       return uit;
     } catch (e) {
