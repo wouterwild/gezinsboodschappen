@@ -258,6 +258,7 @@
       <button data-paneel="producten">Producten</button>
       <button data-paneel="winkels">Winkels</button>
       <button data-paneel="prijs">Prijsverschil</button>
+      <button data-paneel="personen">Per persoon</button>
       <button data-paneel="lijst">Lijstjes</button>
     </div>
 
@@ -266,8 +267,14 @@
       <div class="dash">
         <div class="dash-kolom">
           <div class="kaart dash-kaart">
+            <div class="rij" style="gap:.3rem;margin-bottom:.7rem" id="periodeKnoppen" role="group" aria-label="Periode">
+              <button data-periode="maand" class="actief">Deze maand</button>
+              <button data-periode="vorige">Vorige maand</button>
+              <button data-periode="jaar">Dit jaar</button>
+              <button data-periode="alles">Alles</button>
+            </div>
             <div class="dash-kop">
-              <h2>Deze maand</h2>
+              <h2 id="periodeTitel">Deze maand</h2>
               <span class="badge" id="dashBudgetBadge"></span>
             </div>
             <p class="groot" id="dashMaand">€0,00</p>
@@ -304,7 +311,7 @@
             <h2>Waar het naartoe gaat</h2>
             <div class="tabelwrap">
               <table>
-                <thead><tr><th>Categorie</th><th class="num">Deze maand</th><th class="num">Aandeel</th></tr></thead>
+                <thead><tr><th>Categorie</th><th class="num">Bedrag</th><th class="num">Aandeel</th></tr></thead>
                 <tbody id="dashCat"></tbody>
               </table>
             </div>
@@ -323,13 +330,21 @@
 
         <div class="dash-kolom">
           <div class="kaart dash-kaart">
-            <h2>Deze maand per winkel</h2>
+            <h2>Per winkel</h2>
             <div class="tabelwrap">
               <table>
-                <thead><tr><th>Winkel</th><th class="num">Deze maand</th><th class="num">Aandeel</th></tr></thead>
+                <thead><tr><th>Winkel</th><th class="num">Bedrag</th><th class="num">Aandeel</th></tr></thead>
                 <tbody id="dashWinkel"></tbody>
               </table>
             </div>
+          </div>
+
+          <div class="kaart dash-kaart">
+            <div class="dash-kop">
+              <h2>Wie gaf wat uit</h2>
+              <button id="naarPersonen" style="padding:.3rem .6rem;font-size:.8rem;border-radius:9px">alles</button>
+            </div>
+            <div id="dashPersonen"></div>
           </div>
 
           <div class="kaart dash-kaart">
@@ -490,6 +505,35 @@
           </table>
         </div>
         <p class="status" id="eenWinkelStatus" role="status"></p>
+      </section>
+    </div>
+
+    <div id="paneel-personen" class="verborgen">
+      <section>
+        <h2>Wie gaf wat uit?</h2>
+        <p class="muted">Elke bon hoort bij de persoon die hem uploadde en goedkeurde.</p>
+        <div class="tabelwrap">
+          <table>
+            <thead><tr><th>Wie</th><th class="num">Bonnen</th><th class="num">Totaal</th><th class="num">Per bon</th><th class="num">Aandeel</th></tr></thead>
+            <tbody id="persoonLijst"></tbody>
+          </table>
+        </div>
+        <p class="status" id="persoonStatus" role="status"></p>
+      </section>
+
+      <section>
+        <h2>Per persoon per maand</h2>
+        <div class="tabelwrap">
+          <table>
+            <thead><tr><th>Maand</th><th class="num">Totaal</th><th class="num">Bonnen</th><th>Wie gaf het meest uit</th></tr></thead>
+            <tbody id="persoonMaandLijst"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section>
+        <h2>Alle bonnen per persoon</h2>
+        <div id="persoonBonnenBox"></div>
       </section>
     </div>
 
@@ -1624,20 +1668,130 @@
     });
   }
 
+  // per persoon: wie gaf wat uit
+  function persoonStatistieken(bonnen) {
+    var map = {};
+    (bonnen || staat.bonnen).forEach(function (b) {
+      var wie = b.wie || "Onbekend";
+      if (!map[wie]) map[wie] = { wie: wie, bonnen: 0, som: 0, laatste: "" };
+      map[wie].bonnen += 1;
+      map[wie].som += totaalBon(b);
+      if (b.datum > map[wie].laatste) map[wie].laatste = b.datum;
+    });
+    return Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) { return b.som - a.som; });
+  }
+
+  var MAANDNAMEN = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"];
+
+  function tekenPersonen() {
+    var stats = persoonStatistieken();
+    var totaal = stats.reduce(function (a, p) { return a + p.som; }, 0);
+    var body = $("persoonLijst");
+    body.innerHTML = "";
+    if (!stats.length) {
+      body.innerHTML = '<tr><td colspan="5" class="muted">Nog geen bonnen.</td></tr>';
+      $("persoonStatus").textContent = "";
+    } else {
+      stats.forEach(function (p) {
+        var tr = document.createElement("tr");
+        tr.innerHTML = "<td>" + esc(p.wie) + '</td><td class="num">' + p.bonnen + '</td><td class="num">' + euro(p.som) +
+          '</td><td class="num">' + euro(p.som / p.bonnen) + '</td><td class="num">' +
+          (totaal > 0 ? (p.som / totaal * 100).toFixed(0) : 0) + "%</td>";
+        body.appendChild(tr);
+      });
+      var bonnenTotaal = stats.reduce(function (a, p) { return a + p.bonnen; }, 0);
+      $("persoonStatus").textContent = "Samen " + euro(totaal) + " over " + bonnenTotaal + " bonnen. " +
+        stats[0].wie + " gaf het meest uit: " + euro(stats[0].som) + ".";
+    }
+
+    var perMaand = {};
+    staat.bonnen.forEach(function (b) {
+      var sleutel = (b.datum || "").slice(0, 7);
+      if (!sleutel) return;
+      if (!perMaand[sleutel]) perMaand[sleutel] = { som: 0, bonnen: 0, perWie: {} };
+      var t = totaalBon(b);
+      perMaand[sleutel].som += t;
+      perMaand[sleutel].bonnen += 1;
+      var wie = b.wie || "Onbekend";
+      perMaand[sleutel].perWie[wie] = (perMaand[sleutel].perWie[wie] || 0) + t;
+    });
+    var mBody = $("persoonMaandLijst");
+    mBody.innerHTML = "";
+    var maanden = Object.keys(perMaand).sort().reverse().slice(0, 12);
+    if (!maanden.length) mBody.innerHTML = '<tr><td colspan="4" class="muted">Nog geen bonnen.</td></tr>';
+    maanden.forEach(function (m) {
+      var d = perMaand[m];
+      var wieTop = Object.keys(d.perWie).sort(function (a, b) { return d.perWie[b] - d.perWie[a]; })[0];
+      var tr = document.createElement("tr");
+      tr.innerHTML = "<td>" + MAANDNAMEN[Number(m.slice(5, 7)) - 1] + " " + m.slice(0, 4) + '</td><td class="num">' + euro(d.som) +
+        '</td><td class="num">' + d.bonnen + "</td><td>" + esc(wieTop || "—") + " · " + euro(d.perWie[wieTop] || 0) + "</td>";
+      mBody.appendChild(tr);
+    });
+
+    var box = $("persoonBonnenBox");
+    box.innerHTML = "";
+    if (!stats.length) { box.innerHTML = '<p class="leeg">Nog geen bonnen.</p>'; return; }
+    stats.forEach(function (p) {
+      var kop = document.createElement("h3");
+      kop.textContent = p.wie + " — " + euro(p.som) + " over " + p.bonnen + " bon(nen)";
+      box.appendChild(kop);
+      staat.bonnen.filter(function (b) { return (b.wie || "Onbekend") === p.wie; })
+        .sort(function (a, b) { return b.datum < a.datum ? -1 : 1; })
+        .slice(0, 10)
+        .forEach(function (b) {
+          var rij = document.createElement("div");
+          rij.className = "mini";
+          var span = document.createElement("span");
+          span.className = "muted";
+          span.textContent = datumKort(b.datum) + " · " + b.winkel + " · " + (b.regels || []).length + " artikelen";
+          var bedrag = document.createElement("strong");
+          bedrag.textContent = euro(totaalBon(b));
+          rij.appendChild(span); rij.appendChild(bedrag);
+          box.appendChild(rij);
+        });
+    });
+  }
+
+  var periode = "maand";
+  var PERIODENAMEN = { maand: "Deze maand", vorige: "Vorige maand", jaar: "Dit jaar", alles: "Alles bij elkaar" };
+
+  function bonnenInPeriode() {
+    var nu = new Date();
+    var vm = new Date(nu.getFullYear(), nu.getMonth() - 1, 1);
+    return staat.bonnen.filter(function (b) {
+      if (periode === "alles") return true;
+      var d = new Date(b.datum + "T12:00:00");
+      if (periode === "jaar") return d.getFullYear() === nu.getFullYear();
+      if (periode === "vorige") return d.getMonth() === vm.getMonth() && d.getFullYear() === vm.getFullYear();
+      return d.getMonth() === nu.getMonth() && d.getFullYear() === nu.getFullYear();
+    });
+  }
+
+  function kiesPeriode(nieuw) {
+    periode = nieuw;
+    var knoppen = document.querySelectorAll("#periodeKnoppen button");
+    for (var i = 0; i < knoppen.length; i++) {
+      knoppen[i].className = knoppen[i].getAttribute("data-periode") === nieuw ? "actief" : "";
+    }
+    tekenDashboard();
+  }
+
   function tekenDashboard() {
     var nu = new Date();
     var maand = 0, week = 0, perWeek = {}, perCat = {}, perWinkel = {}, aantalMaand = 0;
 
-    staat.bonnen.forEach(function (b) {
-      var d = new Date(b.datum + "T12:00:00");
+    $("periodeTitel").textContent = PERIODENAMEN[periode];
+
+    bonnenInPeriode().forEach(function (b) {
       var t = totaalBon(b);
-      var dezeMaand = d.getMonth() === nu.getMonth() && d.getFullYear() === nu.getFullYear();
-      if (dezeMaand) {
-        maand += t;
-        aantalMaand += 1;
-        (b.regels || []).forEach(function (r) { perCat[categorie(r.naam)] = (perCat[categorie(r.naam)] || 0) + regelBedrag(r); });
-        perWinkel[b.winkel] = (perWinkel[b.winkel] || 0) + t;
-      }
+      maand += t;
+      aantalMaand += 1;
+      (b.regels || []).forEach(function (r) { perCat[categorie(r.naam)] = (perCat[categorie(r.naam)] || 0) + regelBedrag(r); });
+      perWinkel[b.winkel] = (perWinkel[b.winkel] || 0) + t;
+    });
+
+    staat.bonnen.forEach(function (b) {
+      var t = totaalBon(b);
       var dg = dagenGeleden(b.datum);
       if (dg >= 0 && dg < 7) week += t;
       var wk = weekStart(b.datum);
@@ -1665,15 +1819,19 @@
     badge.style.color = maand > staat.budget ? "#96493a" : "#3f6a44";
 
     var maandNaam = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"][nu.getMonth()];
-    $("dashBudgetTekst").textContent = euro(maand) + " van " + euro(staat.budget) + " in " + maandNaam +
-      " · nog " + dagenOver + " dagen te gaan, dus ongeveer " + euro(Math.max(0, over) / Math.max(1, dagenOver)) + " per dag.";
-    $("dashBonnen").textContent = aantalMaand + " bon(nen) deze maand";
+    if (periode === "maand") {
+      $("dashBudgetTekst").textContent = euro(maand) + " van " + euro(staat.budget) + " in " + maandNaam +
+        " · nog " + dagenOver + " dagen te gaan, dus ongeveer " + euro(Math.max(0, over) / Math.max(1, dagenOver)) + " per dag.";
+    } else {
+      $("dashBudgetTekst").textContent = euro(maand) + " over " + aantalMaand + " bon(nen) in " + PERIODENAMEN[periode].toLowerCase() + ".";
+    }
+    $("dashBonnen").textContent = aantalMaand + " bon(nen) in " + PERIODENAMEN[periode].toLowerCase();
 
     // categorieën
     var catBody = $("dashCat");
     catBody.innerHTML = "";
     var catNamen = Object.keys(perCat).sort(function (a, b) { return perCat[b] - perCat[a]; });
-    if (!catNamen.length) catBody.innerHTML = '<tr><td colspan="3" class="muted">Nog geen bonnen deze maand.</td></tr>';
+    if (!catNamen.length) catBody.innerHTML = '<tr><td colspan="3" class="muted">Nog geen bonnen in deze periode.</td></tr>';
     catNamen.slice(0, 6).forEach(function (n) {
       var tr = document.createElement("tr");
       var aandeel = maand > 0 ? (perCat[n] / maand) * 100 : 0;
@@ -1686,7 +1844,7 @@
     var wBody = $("dashWinkel");
     wBody.innerHTML = "";
     var wNamen = Object.keys(perWinkel).sort(function (a, b) { return perWinkel[b] - perWinkel[a]; });
-    if (!wNamen.length) wBody.innerHTML = '<tr><td colspan="3" class="muted">Nog geen bonnen deze maand.</td></tr>';
+    if (!wNamen.length) wBody.innerHTML = '<tr><td colspan="3" class="muted">Nog geen bonnen in deze periode.</td></tr>';
     wNamen.forEach(function (n) {
       var tr = document.createElement("tr");
       tr.innerHTML = "<td>" + esc(n) + '</td><td class="num">' + euro(perWinkel[n]) + '</td><td class="num">' +
@@ -1743,6 +1901,22 @@
     if (!open.length) dBox.innerHTML = '<p class="leeg">Niets open op de lijst.</p>';
     $("dashLijstTekst").textContent = open.length + " open, " + items.length + " op de lijst. " +
       (staat.lijst.some(function (i) { return i.soort === "wens"; }) ? "Er staan ook opmerkingen." : "");
+
+    // wie gaf wat uit in deze periode
+    var pStats = persoonStatistieken(bonnenInPeriode());
+    var pBox = $("dashPersonen");
+    pBox.innerHTML = "";
+    if (!pStats.length) pBox.innerHTML = '<p class="leeg">Nog geen bonnen in deze periode.</p>';
+    pStats.slice(0, 6).forEach(function (p) {
+      var rij = document.createElement("div");
+      rij.className = "mini";
+      var span = document.createElement("span");
+      span.innerHTML = "<strong>" + esc(p.wie) + "</strong> <span class=\"muted\">" + p.bonnen + " bon(nen)</span>";
+      var bedrag = document.createElement("strong");
+      bedrag.textContent = euro(p.som);
+      rij.appendChild(span); rij.appendChild(bedrag);
+      pBox.appendChild(rij);
+    });
 
     // tips
     var tBox = $("dashTips");
@@ -1825,10 +1999,16 @@
     } catch (e) { /* volgende keer opnieuw */ }
   }
 
+  document.querySelectorAll("#periodeKnoppen button").forEach(function (b) {
+    b.addEventListener("click", function () { kiesPeriode(b.getAttribute("data-periode")); });
+  });
+
+  $("naarPersonen").addEventListener("click", function () { toonPaneel("personen"); });
+
   function tekenAlles() {
     tekenKpis(); tekenGrafieken(); tekenBonnen();
     tekenProducten(); tekenWinkels(); tekenHerinneringen();
-    tekenFotos(); tekenTips(); tekenPrijsverschil(); tekenDashboard(); vulWinkels();
+    tekenFotos(); tekenTips(); tekenPrijsverschil(); tekenPersonen(); tekenDashboard(); vulWinkels();
     $("bonStatus2").textContent = staat.bonnen.length + " bon(nen) in het overzicht.";
   }
 
@@ -1836,7 +2016,7 @@
   // Tabs
   // ============================================================
   function toonPaneel(naam) {
-    ["overzicht", "bon", "uitgaven", "producten", "winkels", "prijs", "lijst"].forEach(function (p) {
+    ["overzicht", "bon", "uitgaven", "producten", "winkels", "prijs", "personen", "lijst"].forEach(function (p) {
       var el = $("paneel-" + p);
       if (p === naam) el.classList.remove("verborgen");
       else el.classList.add("verborgen");
@@ -1905,6 +2085,10 @@
     <button data-paneel="winkels" aria-label="Winkels">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4.5h16l1.4 4.2a2.6 2.6 0 0 1-5 1 2.6 2.6 0 0 1-4.4 0 2.6 2.6 0 0 1-4.4 0 2.6 2.6 0 0 1-5-1z"/><path d="M5.2 11.2V20h13.6v-8.8" fill="none" stroke="#a4744c" stroke-width="1.6"/><rect x="9.6" y="14.4" width="4.8" height="5.6" rx=".7" fill="#fffdfa"/></svg>
       <span>Winkels</span>
+    </button>
+    <button data-paneel="personen" aria-label="Per persoon">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.4" r="3.4"/><path d="M2.8 20a6.2 6.2 0 0 1 12.4 0z"/><circle cx="17.2" cy="9.6" r="2.6"/><path d="M13.6 20a5.6 5.6 0 0 1 7.6-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span>Personen</span>
     </button>
     <button data-paneel="prijs" aria-label="Prijsverschil">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.4"/><path d="M14.4 9.2a3 3 0 0 0-4.8 0M9.6 14.8a3 3 0 0 0 4.8 0M12 6.6v2.6M12 14.8v2.6" fill="none" stroke="#fffdfa" stroke-width="1.5" stroke-linecap="round"/></svg>
