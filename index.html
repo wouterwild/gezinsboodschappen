@@ -136,6 +136,7 @@
       <button data-paneel="uitgaven">Uitgaven</button>
       <button data-paneel="producten">Producten</button>
       <button data-paneel="winkels">Winkels</button>
+      <button data-paneel="prijs">Prijsverschil</button>
       <button data-paneel="lijst">Lijstjes</button>
     </div>
 
@@ -156,6 +157,10 @@
           <datalist id="winkelNamen"></datalist>
           <label class="veld">Datum<input type="date" id="mDatum"></label>
           <label class="veld">Wie deed deze boodschappen?<select id="mWie"></select></label>
+        </div>
+        <div class="rij" style="margin:.4rem 0">
+          <button id="allesGoed">Alles goed — vink alles aan</button>
+          <button id="allesFout">Alles uit</button>
         </div>
         <div class="tabelwrap">
           <table>
@@ -249,6 +254,32 @@
           </table>
         </div>
         <p class="status" id="winkelStatus" role="status"></p>
+      </section>
+    </div>
+
+    <div id="paneel-prijs" class="verborgen">
+      <section id="prijssectie">
+        <h2>Waar is het het goedkoopst?</h2>
+        <p class="muted">Per product bij welke winkel je het goedkoopst was, en wat het scheelt met de duurste keer.</p>
+        <div class="tabelwrap">
+          <table>
+            <thead><tr><th>Product</th><th>Goedkoopst</th><th class="num">Laagste</th><th class="num">Hoogste</th><th class="num">Scheelt per keer</th></tr></thead>
+            <tbody id="prijsLijst"></tbody>
+          </table>
+        </div>
+        <p class="status" id="prijsStatus" role="status"></p>
+      </section>
+
+      <section id="eensectie">
+        <h2>Wat kost één winkel?</h2>
+        <p class="muted">Prijzen per winkel uitgerekend over alles wat we al eens gekocht hebben. Zo zie je wat een vaste winkel je per jaar scheelt.</p>
+        <div class="tabelwrap">
+          <table>
+            <thead><tr><th>Winkel</th><th class="num">Producten bekend</th><th class="num">Per week</th><th class="num">Per jaar</th><th class="num">Verschil met goedkoopste</th></tr></thead>
+            <tbody id="eenWinkelLijst"></tbody>
+          </table>
+        </div>
+        <p class="status" id="eenWinkelStatus" role="status"></p>
       </section>
     </div>
 
@@ -593,6 +624,18 @@
     var som = staat.concept.regels.reduce(function (a, r) { return a + (r.ok ? regelBedrag(r) : 0); }, 0);
     $("mTotaal").textContent = euro(som);
   }
+
+  $("allesGoed").addEventListener("click", function () {
+    staat.concept.regels.forEach(function (r) { r.ok = true; });
+    tekenControle();
+    $("mStatus").textContent = "Alle regels staan aangevinkt. Kijk ze nog even na en druk op opslaan.";
+  });
+
+  $("allesFout").addEventListener("click", function () {
+    staat.concept.regels.forEach(function (r) { r.ok = false; });
+    tekenControle();
+    $("mStatus").textContent = "Alle regels staan uitgevinkt. Vink aan wat er wel op hoort.";
+  });
 
   $("mAdd").addEventListener("click", function () {
     staat.concept.regels.push({ naam: "", prijs: 0, aantal: 1, ok: true });
@@ -951,6 +994,111 @@
     $("winkelStatus").textContent = stats.length + " winkel(s), samen " + euro(totaal) + " over " + staat.bonnen.length + " bonnen.";
   }
 
+  // per product: waar was het het goedkoopst, en hoe bouwt het per winkel op
+  function prijsPerProduct() {
+    var map = {};
+    alleAankopen().forEach(function (a) {
+      var k = a.naam.toLowerCase();
+      if (!map[k]) map[k] = { naam: a.naam, winkels: {}, keer: 0, laatste: "" };
+      var w = map[k].winkels[a.winkel];
+      if (!w || a.prijs < w.prijs) map[k].winkels[a.winkel] = { prijs: a.prijs, datum: a.datum };
+      map[k].keer += 1;
+      if (a.datum > map[k].laatste) map[k].laatste = a.datum;
+    });
+    return Object.keys(map).map(function (k) { return map[k]; });
+  }
+
+  function tekenPrijsverschil() {
+    var producten = prijsPerProduct();
+    var body = $("prijsLijst");
+    body.innerHTML = "";
+    var regels = [];
+
+    producten.forEach(function (p) {
+      var prijzen = Object.keys(p.winkels).map(function (w) {
+        return { winkel: w, prijs: p.winkels[w].prijs, datum: p.winkels[w].datum };
+      });
+      if (prijzen.length < 2) return;
+      prijzen.sort(function (a, b) { return a.prijs - b.prijs; });
+      var laagste = prijzen[0], hoogste = prijzen[prijzen.length - 1];
+      regels.push({ naam: p.naam, goedkoopst: laagste.winkel, laagste: laagste.prijs, hoogste: hoogste.prijs, scheelt: hoogste.prijs - laagste.prijs, keer: p.keer });
+    });
+
+    regels.sort(function (a, b) { return b.scheelt - a.scheelt; });
+
+    if (!regels.length) {
+      body.innerHTML = '<tr><td colspan="5" class="muted">Nog geen product dat bij meerdere winkels gekocht is. Daar is meer dan één bon voor nodig.</td></tr>';
+      $("prijsStatus").textContent = "";
+      return tekenEenWinkel(producten);
+    }
+
+    regels.forEach(function (r) {
+      var tr = document.createElement("tr");
+      tr.innerHTML = "<td>" + esc(r.naam) + '</td><td>' + esc(r.goedkoopst) + '</td><td class="num">' + euro(r.laagste) +
+        '</td><td class="num">' + euro(r.hoogste) + '</td><td class="num">' + euro(r.scheelt) + "</td>";
+      body.appendChild(tr);
+    });
+
+    var top = regels[0];
+    var somScheelt = regels.reduce(function (a, r) { return a + r.scheelt; }, 0);
+    $("prijsStatus").textContent = "Grootste verschil: " + top.naam + " — " + euro(top.scheelt) +
+      " tussen " + top.goedkoopst + " en de duurste winkel. Over alle producten samen scheelt het " + euro(somScheelt) + " per keer.";
+    tekenEenWinkel(producten);
+  }
+
+  function tekenEenWinkel(producten) {
+    var perWinkel = {};
+    var alleWinkels = {};
+    producten.forEach(function (p) {
+      Object.keys(p.winkels).forEach(function (w) {
+        if (!alleWinkels[w]) alleWinkels[w] = 0;
+        alleWinkels[w] += 1;
+      });
+    });
+
+    var winkels = Object.keys(alleWinkels);
+    if (!winkels.length) {
+      $("eenWinkelLijst").innerHTML = '<tr><td colspan="5" class="muted">Nog geen producten.</td></tr>';
+      $("eenWinkelStatus").textContent = "";
+      return;
+    }
+
+    var productenMetPrijs = producten.filter(function (p) { return Object.keys(p.winkels).length >= 1; });
+    var perWeek = Math.max(1, staat.bonnen.length) >= 2 ? 1 : 1;
+
+    winkels.forEach(function (w) {
+      var som = 0, zonder = 0;
+      productenMetPrijs.forEach(function (p) {
+        if (p.winkels[w]) som += p.winkels[w].prijs;
+        else {
+          zonder += 1;
+          var prijzen = Object.keys(p.winkels).map(function (x) { return p.winkels[x].prijs; });
+          som += prijzen.reduce(function (a, b) { return a + b; }, 0) / prijzen.length;
+        }
+      });
+      perWinkel[w] = { winkel: w, som: som, bekend: alleWinkels[w], onbekend: zonder, producten: productenMetPrijs.length };
+    });
+
+    var mandje = productenMetPrijs.length;
+    var minSom = Math.min.apply(null, winkels.map(function (w) { return perWinkel[w].som; }));
+
+    var body = $("eenWinkelLijst");
+    body.innerHTML = "";
+    winkels.sort(function (a, b) { return perWinkel[a].som - perWinkel[b].som; });
+    winkels.forEach(function (w) {
+      var d = perWinkel[w];
+      var perWeekBedrag = d.som;
+      var perJaar = perWeekBedrag * 52;
+      var tr = document.createElement("tr");
+      tr.innerHTML = "<td>" + esc(w) + '</td><td class="num">' + d.bekend + '</td><td class="num">' + euro(perWeekBedrag) +
+        '</td><td class="num">' + euro(perJaar) + '</td><td class="num">' + (d.som - minSom < 0.01 ? "goedkoopst" : "+" + euro((d.som - minSom) * 52) + " per jaar") + "</td>";
+      body.appendChild(tr);
+    });
+
+    $("eenWinkelStatus").textContent = "Gerekend over " + mandje + " product(en) die we al eens kochten. Berekening: " +
+      euro(minSom) + " per week x 52 weken. Voor producten die een winkel niet verkocht, is het gemiddelde van de andere winkels genomen.";
+  }
+
   function tekenHerinneringen() {
     var h = herinneringen();
 
@@ -1210,7 +1358,7 @@
   function tekenAlles() {
     tekenKpis(); tekenGrafieken(); tekenBonnen();
     tekenProducten(); tekenWinkels(); tekenHerinneringen();
-    tekenFotos(); tekenTips(); vulWinkels();
+    tekenFotos(); tekenTips(); tekenPrijsverschil(); vulWinkels();
     $("bonStatus2").textContent = staat.bonnen.length + " bon(nen) in het overzicht.";
   }
 
@@ -1218,7 +1366,7 @@
   // Tabs
   // ============================================================
   function toonPaneel(naam) {
-    ["bon", "uitgaven", "producten", "winkels", "lijst"].forEach(function (p) {
+    ["bon", "uitgaven", "producten", "winkels", "prijs", "lijst"].forEach(function (p) {
       var el = $("paneel-" + p);
       if (p === naam) el.classList.remove("verborgen");
       else el.classList.add("verborgen");
