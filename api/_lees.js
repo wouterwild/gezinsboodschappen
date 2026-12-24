@@ -3,7 +3,7 @@
 // Stap 1: alleen de producten, zonder kortingen. Stap 2: de kortingen apart.
 const VRAAG = [
   "Je krijgt een foto van een Nederlandse kassabon. Er zijn TWEE lijsten nodig. Geef ALLEEN JSON terug, niets eromheen:",
-  '{"winkel":"naam of null","datum":"YYYY-MM-DD of null","totaal_bon":0.00,',
+  '{"winkel":"naam of null","datum":"YYYY-MM-DD of null","aantal_bon":0,"totaal_bon":0.00,',
   '"producten":[{"naam":"productnaam","aantal":1,"prijs":0.00,"regelbedrag":0.00,"twijfel":false}],',
   '"kortingen":[{"naam":"waar de korting bij hoort","bedrag":0.00}]}',
   "",
@@ -28,8 +28,16 @@ const VRAAG = [
   "wisselgeld, Merchant, Terminal, Periode, Transactie, Kopie kaarthouder en btw-regels. Sla die over.",
   "Een B of A achter een bedrag is het btw-tarief, geen prijs.",
   "",
+  "aantal_bon: onderaan staat vaak het aantal artikelen dat je kocht, bijvoorbeeld 'Aantal 20 art.' of '20 artikelen'.",
+  "Zet dat getal in aantal_bon. Staat het er niet, zet dan 0.",
+  "TELCONTROLE, doe dit voordat je antwoordt:",
+  "1. Tel het aantal stuks in je productenlijst bij elkaar op: elke keer dat je aantal 3 hebt, telt dat voor 3.",
+  "2. Vergelijk dat met aantal_bon. Klopt het niet, dan ben je regels kwijt of heb je een aantal verkeerd.",
+  "3. Ga dan de bon opnieuw regel voor regel af, van boven naar beneden, en vul aan wat je miste.",
+  "   Let op regels die makkelijk overgeslagen worden: 'In prijs verlaagd', 'Kruidenboter', losse kleine bedragen,",
+  "   en regels met een eigen naam tussen de rest.",
   "totaal_bon: het bedrag achter Totaal of Te betalen.",
-  "Controleer: alle producten bij elkaar, daar de kortingen van af, moet totaal_bon zijn.",
+  "Controleer ook: alle producten bij elkaar, daar de kortingen van af, moet totaal_bon zijn.",
   "DATUM: de aankoopdatum als YYYY-MM-DD. Nederlands: 03-04-2026 is 3 april 2026 (dag-maand-jaar), niet 4 maart.",
   "Rond geen prijzen af en verzin niets dat niet op de bon staat.",
 ].join("\n");
