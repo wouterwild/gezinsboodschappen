@@ -877,6 +877,7 @@
         if (d.fout) throw new Error(d.fout);
         bon.winkel = d.winkel || "Supermarkt";
         bon.totaalBon = Number(d.totaal_bon) || null;
+        bon.ruweBedragen = Array.isArray(d.regelbedragen) ? d.regelbedragen : null;
         bon.datum = d.datum && /^\d{4}-\d{2}-\d{2}$/.test(d.datum) ? d.datum : vandaagISO();
         bon.regels = (d.regels || []).map(function (x) {
           var prijs = Number(x.prijs) || 0;
@@ -1023,6 +1024,19 @@
         var r2 = isKorting(r.naam, r.prijs) ? maakAftrek(r) : r;
         return { naam: r2.naam.trim(), prijs: r2.prijs || 0, aantal: r2.aantal || 1 };
       });
+
+    // vangnet: is het regelbedrag uit de foto hetzelfde als wat wij berekenen? zo niet, neem dat bedrag als waarheid.
+    if (staat.concept && staat.concept.ruweBedragen) {
+      regels = regels.map(function (r, i) {
+        var ruw = staat.concept.ruweBedragen[i];
+        if (ruw === undefined || ruw === null) return r;
+        var berekend = Math.round(r.prijs * r.aantal * 100) / 100;
+        if (Math.abs(berekend - ruw) > 0.02 && r.aantal > 0) {
+          return { naam: r.naam, prijs: Math.round((ruw / r.aantal) * 100) / 100, aantal: r.aantal };
+        }
+        return r;
+      });
+    }
 
     if (!regels.length) {
       $("mStatus").textContent = "Er staat nog geen goedgekeurde regel in. Zet het vinkje aan bij wat er wel op hoort.";
