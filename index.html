@@ -865,7 +865,7 @@
       var img = $("bonImage");
       if (dataUrl) { img.src = dataUrl; img.classList.remove("verborgen"); }
 
-      var bon = { winkel: "Supermarkt", datum: $("nieuwDatum").value || vandaagISO(), wie: staat.wie, regels: [], fotoData: dataUrl };
+      var bon = { winkel: "Supermarkt", datum: $("nieuwDatum").value || vandaagISO(), wie: staat.wie, regels: [], fotoData: dataUrl, totaalBon: null };
 
       try {
         var r = await fetch("/api?wat=lees-bon", {
@@ -876,6 +876,7 @@
         var d = await r.json();
         if (d.fout) throw new Error(d.fout);
         bon.winkel = d.winkel || "Supermarkt";
+        bon.totaalBon = Number(d.totaal_bon) || null;
         bon.datum = d.datum && /^\d{4}-\d{2}-\d{2}$/.test(d.datum) ? d.datum : vandaagISO();
         bon.regels = (d.regels || []).map(function (x) {
           var prijs = Number(x.prijs) || 0;
@@ -979,8 +980,20 @@
       return a + (r.ok && regelBedrag(r) < 0 ? Math.abs(regelBedrag(r)) : 0);
     }, 0);
     $("mTotaal").textContent = euro(som);
-    if (korting > 0.004) $("mTotaalUitleg").innerHTML = "bonbedrag na jouw correcties · korting eraf: <strong>" + euro(korting) + "</strong>";
-    else $("mTotaalUitleg").textContent = "bonbedrag na jouw correcties";
+    var stukken = [];
+    if (korting > 0.004) stukken.push("korting eraf: <strong>" + euro(korting) + "</strong>");
+
+    var opDeBon = staat.concept && Number(staat.concept.totaalBon) ? Number(staat.concept.totaalBon) : null;
+    if (opDeBon) {
+      var verschil = Math.round((som - opDeBon) * 100) / 100;
+      if (Math.abs(verschil) < 0.05) {
+        stukken.push('<span style="color:#3f6a44">klopt met het totaal op de bon (' + euro(opDeBon) + ")</span>");
+      } else {
+        stukken.push('<span style="color:#96493a">let op: op de bon staat ' + euro(opDeBon) +
+          " — dat scheelt " + euro(Math.abs(verschil)) + (verschil > 0 ? " te veel" : " te weinig") + "</span>");
+      }
+    }
+    $("mTotaalUitleg").innerHTML = "bonbedrag na jouw correcties" + (stukken.length ? " · " + stukken.join(" · ") : "");
   }
 
   $("allesGoed").addEventListener("click", function () {
