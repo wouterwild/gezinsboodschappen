@@ -71,6 +71,25 @@ export async function bonOpslaan(d) {
   return { gelukt: true, foto_fout };
 }
 
+// Een bon achteraf aanpassen: winkel, datum, wie en alle producten.
+export async function bonAanpassen(d) {
+  if (!d || !d.id) return { fout: "Geen bon opgegeven." };
+  const bon = await sb("/rest/v1/bonnen?id=eq." + encodeURIComponent(d.id) + "&select=id");
+  if (!bon || !bon.length) return { fout: "Die bon bestaat niet meer." };
+  if (!Array.isArray(d.regels) || !d.regels.length) return { fout: "Een bon heeft minstens één product nodig." };
+
+  await sb("/rest/v1/bonnen?id=eq." + encodeURIComponent(d.id), "PATCH", {
+    winkel: d.winkel, datum: d.datum, wie: d.wie,
+  });
+
+  // de producten vervangen: eerst weg, dan opnieuw
+  await sb("/rest/v1/bonregels?bon_id=eq." + encodeURIComponent(d.id), "DELETE");
+  await sb("/rest/v1/bonregels", "POST", d.regels.map((r) => ({
+    bon_id: d.id, naam: r.naam, aantal: r.aantal || 1, prijs: r.prijs || 0,
+  })));
+  return { gelukt: true };
+}
+
 // Een bon weghalen, met alles wat eraan hangt.
 export async function bonWeg(d) {
   if (!d || !d.id) return { fout: "Geen bon opgegeven." };
