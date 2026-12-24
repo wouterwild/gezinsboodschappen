@@ -580,6 +580,19 @@
 
   function regelBedrag(r) { return (Number(r.prijs) || 0) * (Number(r.aantal) || 1); }
 
+  // Staat er een min voor het bedrag, of woorden die op korting wijzen? Dan gaat het van het totaal af.
+  var KORTINGWOORDEN = /(korting|voordeel|aanbieding|actie|halve prijs|gratis|airmiles|zegel|statiegeld terug|retour|bonus)/i;
+
+  function isKorting(naam, prijs) {
+    if (Number(prijs) < 0) return true;
+    return KORTINGWOORDEN.test(String(naam || ""));
+  }
+
+  function maakAftrek(r) {
+    if (Number(r.prijs) < 0) return r;
+    return { naam: r.naam, prijs: -Math.abs(Number(r.prijs) || 0), aantal: r.aantal || 1, ok: r.ok, korting: true };
+  }
+
   // ============================================================
   // Toestand
   // ============================================================
@@ -696,6 +709,7 @@
     tekenLijst();
     tekenAlles();
     tekenLade();
+    tekenDashboard();
   }
 
   // ============================================================
@@ -744,7 +758,10 @@
         bon.winkel = d.winkel || "Supermarkt";
         bon.datum = d.datum && /^\d{4}-\d{2}-\d{2}$/.test(d.datum) ? d.datum : vandaagISO();
         bon.regels = (d.regels || []).map(function (x) {
-          return { naam: x.naam, prijs: Number(x.prijs) || 0, aantal: Number(x.aantal) || 1, ok: true };
+          var prijs = Number(x.prijs) || 0;
+          var aantal = Number(x.aantal) || 1;
+          if (isKorting(x.naam, prijs)) return { naam: x.naam, prijs: -Math.abs(prijs), aantal: aantal, ok: true, korting: true };
+          return { naam: x.naam, prijs: prijs, aantal: aantal, ok: true };
         });
         $("bonStatus").textContent = "Klaar om te controleren — klopt het, of niet?";
       } catch (fout) {
@@ -810,7 +827,13 @@
       var tdPrijs = document.createElement("td");
       var inPrijs = document.createElement("input");
       inPrijs.type = "number"; inPrijs.step = "0.01"; inPrijs.value = (r.prijs || 0).toFixed(2);
-      inPrijs.addEventListener("input", function () { r.prijs = parseFloat(inPrijs.value) || 0; tekenControleTotaal(); });
+      if (r.korting || Number(r.prijs) < 0) inPrijs.style.color = "#96493a";
+      inPrijs.addEventListener("input", function () {
+        r.prijs = parseFloat(inPrijs.value) || 0;
+        r.korting = Number(r.prijs) < 0;
+        inPrijs.style.color = r.korting ? "#96493a" : "";
+        tekenControleTotaal();
+      });
       tdPrijs.appendChild(inPrijs);
 
       var tdDel = document.createElement("td");
@@ -832,7 +855,12 @@
 
   function tekenControleTotaal() {
     var som = staat.concept.regels.reduce(function (a, r) { return a + (r.ok ? regelBedrag(r) : 0); }, 0);
+    var korting = staat.concept.regels.reduce(function (a, r) {
+      return a + (r.ok && regelBedrag(r) < 0 ? Math.abs(regelBedrag(r)) : 0);
+    }, 0);
     $("mTotaal").textContent = euro(som);
+    if (korting > 0.004) $("mTotaalUitleg").innerHTML = "bonbedrag na jouw correcties · korting eraf: <strong>" + euro(korting) + "</strong>";
+    else $("mTotaalUitleg").textContent = "bonbedrag na jouw correcties";
   }
 
   $("allesGoed").addEventListener("click", function () {
@@ -858,7 +886,10 @@
   $("goedkeuren").addEventListener("click", async function () {
     var regels = staat.concept.regels
       .filter(function (r) { return r.ok && r.naam.trim() !== ""; })
-      .map(function (r) { return { naam: r.naam.trim(), prijs: r.prijs || 0, aantal: r.aantal || 1 }; });
+      .map(function (r) {
+        var r2 = isKorting(r.naam, r.prijs) ? maakAftrek(r) : r;
+        return { naam: r2.naam.trim(), prijs: r2.prijs || 0, aantal: r2.aantal || 1 };
+      });
 
     if (!regels.length) {
       $("mStatus").textContent = "Er staat nog geen goedgekeurde regel in. Zet het vinkje aan bij wat er wel op hoort.";
@@ -898,10 +929,26 @@
     $("bon-controle").classList.add("verborgen");
     $("bonImage").classList.add("verborgen");
     $("bonFile").value = "";
-    $("bonStatus").textContent = "Bon goedgekeurd en opgeslagen met " + regels.length + " artikelen." + (fotoFout ? " Let op: de foto kon niet worden bewaard." : "");
-    $("mStatus").textContent = "";
-    tekenLade();
     await laadAlles();
+    tekenDashboard();
+    tekenLade();
+
+    $("mStatus").textContent = "";
+    $("bonStatus").textContent = "Bon goedgekeurd en opgeslagen met " + regels.length + " artikelen." +
+      (fotoFout ? " Let op: de foto kon niet worden bewaard." : "");
+
+    // meteen door naar het overzicht, zodat je ziet dat alles bijgewerkt is
+    toonPaneel("overzicht");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    var melding = document.createElement("div");
+    melding.className = "kaart";
+    melding.style.cssText = "border-left:4px solid #4f7a52;margin:0 0 1rem";
+    melding.innerHTML = "<p style=\"margin:0\"><strong>Bon opgeslagen en alles bijgewerkt.</strong> " + regels.length +
+      " artikelen staan nu in het overzicht, de grafieken, de producten, de winkels en de prijsvergelijking.</p>";
+    var doel = document.getElementById("paneel-overzicht");
+    doel.insertBefore(melding, doel.firstChild);
+    setTimeout(function () { if (melding.parentNode) melding.parentNode.removeChild(melding); }, 9000);
   });
 
   $("afkeuren").addEventListener("click", function () {
